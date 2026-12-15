@@ -9,7 +9,7 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("Aurelia")]
 [assembly: AssemblyDescription("Midnight gold particle screensaver")]
 [assembly: AssemblyProduct("Aurelia")]
-[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyVersion("1.2.0.0")]
 
 namespace Aurelia {
     static class Program {
@@ -68,7 +68,7 @@ namespace Aurelia {
             using(var mini=new Form {TopLevel=false,ShowInTaskbar=false,FormBorderStyle=FormBorderStyle.None,
                 Bounds=size,BackColor=Color.Black}) {
                 SetParent(mini.Handle,host);
-                mini.Controls.Add(new Scene(0,true) { Dock=DockStyle.Fill });
+                mini.Controls.Add(new Scene(true) { Dock=DockStyle.Fill });
                 using(var watch=new Timer {Interval=350}) {
                     watch.Tick+=delegate {
                         if(!IsWindow(host) || mini.IsDisposed) Application.ExitThread();
@@ -82,6 +82,14 @@ namespace Aurelia {
     }
 
     sealed class Welcome : Form {
+        [DllImport("user32.dll")] static extern bool ReleaseCapture();
+        [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr hwnd,int message,IntPtr wp,IntPtr lp);
+        void DragWindow(object sender,MouseEventArgs e) {
+            if(e.Button!=MouseButtons.Left) return;
+            ReleaseCapture();
+            // WM_NCLBUTTONDOWN, HTCAPTION. Let Windows manage movement across displays.
+            SendMessage(Handle,0xA1,new IntPtr(2),IntPtr.Zero);
+        }
         readonly bool installed;
         readonly float factor;
         int D(int v) {return (int)Math.Round(v*factor);}
@@ -115,13 +123,25 @@ namespace Aurelia {
             ClientSize=Box(0,0,800,636).Size;
             Text=installed?"Aurelia":"Aurelia Setup";
             BackColor=Ink;
-            FormBorderStyle=FormBorderStyle.FixedSingle;
+            FormBorderStyle=FormBorderStyle.None;
+            MouseDown+=DragWindow;
+            KeyPreview=true;
+            KeyDown+=delegate(object sender,KeyEventArgs e) { if(e.KeyCode==Keys.Escape) Close(); };
             MaximizeBox=false;
             StartPosition=FormStartPosition.CenterScreen;
             ShowIcon=false;
             var picture=Box(0,0,800,338);
-            scene=new Scene(0) {Bounds=picture};
+            scene=new Scene() {Bounds=picture};
+            scene.MouseDown+=DragWindow;
             Controls.Add(scene);
+            var minimize=new WindowButton(false) {Bounds=Box(708,0,46,36)};
+            var close=new WindowButton(true) {Bounds=Box(754,0,46,36)};
+            minimize.Click+=delegate {WindowState=FormWindowState.Minimized;};
+            close.Click+=delegate {Close();};
+            Controls.Add(minimize);
+            Controls.Add(close);
+            minimize.BringToFront();
+            close.BringToFront();
             Caption("Aurelia",30,351,300,48,32,Color.White);
             Caption("PARTICLE SCREENSAVER",460,363,308,28,13,Gold,ContentAlignment.MiddleRight);
             Caption("Motion",32,414,95,40,16,Color.White);
@@ -130,9 +150,13 @@ namespace Aurelia {
             stream.Click+=delegate {Look.Bokeh=false; SelectLook();};
             focus.Click+=delegate {Look.Bokeh=true; SelectLook();};
             var black=new CheckBox {Text="True black",Checked=Look.Black,ForeColor=Color.White,
-                Bounds=Box(598,413,172,43),Font=new Font("Segoe UI",D(16),FontStyle.Regular,GraphicsUnit.Pixel)};
+                Bounds=Box(472,413,125,43),Font=new Font("Segoe UI",D(16),FontStyle.Regular,GraphicsUnit.Pixel)};
             black.CheckedChanged+=delegate { Look.Black=black.Checked; scene.Recolor(); };
             Controls.Add(black);
+            var span=new CheckBox {Text="Span displays",Checked=Look.Span,ForeColor=Color.White,
+                Bounds=Box(610,413,160,43),Font=new Font("Segoe UI",D(16),FontStyle.Regular,GraphicsUnit.Pixel)};
+            span.CheckedChanged+=delegate {Look.Span=span.Checked;};
+            Controls.Add(span);
             Caption("Color",32,469,90,40,16,Color.White);
             for(int i=0;i<swatches.Length;i++) {
                 int k=i;
@@ -156,7 +180,7 @@ namespace Aurelia {
             Controls.Add(tintName);
             SelectLook(false);
             Caption(installed ? "Move the mouse or press any key to exit. Set the wait time in Windows Screen Saver Settings."
-                : "Preview spans all displays. Install selects Aurelia in Windows Screen Saver Settings.",32,527,742,28,15,Color.FromArgb(181,194,219));
+                : "Preview runs on all displays. Install selects Aurelia in Windows Screen Saver Settings.",32,527,742,28,15,Color.FromArgb(181,194,219));
             var preview=ButtonAt("Preview full screen",32,568,211,false);
             preview.Click+=async delegate {
                 try {

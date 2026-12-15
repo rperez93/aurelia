@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
@@ -7,24 +8,32 @@ namespace Aurelia {
     sealed class Scene : Control {
         readonly Timer timer;
         readonly Stopwatch clock=Stopwatch.StartNew();
-        readonly int index;
+        readonly Point origin;
+        double frameTime;
+        public int Interval {get; private set;}
         readonly bool miniature;
         Sky sky;
         Direct2D canvas;
         int failures;
 
-        public Scene(int seed,bool small=false) {
-            index=seed;
+        public Scene(bool small=false) : this(new Sky(0),Point.Empty) {
             miniature=small;
-            SetStyle(ControlStyles.Opaque|ControlStyles.AllPaintingInWmPaint|ControlStyles.UserPaint|
-                     ControlStyles.ResizeRedraw,true);
-            sky=new Sky(seed);
             timer=new Timer {Interval=40};
             timer.Tick+=delegate { if(Visible) Invalidate(); };
             timer.Start();
         }
+        public Scene(Sky model,Point position) {
+            SetStyle(ControlStyles.Opaque|ControlStyles.AllPaintingInWmPaint|ControlStyles.UserPaint|
+                     ControlStyles.ResizeRedraw,true);
+            sky=model;
+            origin=position;
+        }
+        public void NextFrame(double seconds) {
+            frameTime=seconds;
+            Invalidate();
+        }
         public void Recolor() {
-            sky=new Sky(index);
+            sky=new Sky(0);
             Release();
             Invalidate();
         }
@@ -35,15 +44,17 @@ namespace Aurelia {
                 if(canvas==null) {
                     canvas=new Direct2D(Handle,ClientSize,sky,failures>1);
                     bool battery=SystemInformation.PowerStatus.PowerLineStatus==PowerLineStatus.Offline;
-                    timer.Interval=miniature?80:!canvas.Hardware?41:battery?32:16;
+                    Interval=miniature?80:!canvas.Hardware?41:battery?32:16;
+                    if(timer!=null) timer.Interval=Interval;
                 }
-                canvas.Draw(sky,clock.Elapsed.TotalSeconds);
+                canvas.Draw(sky,timer==null?frameTime:clock.Elapsed.TotalSeconds,origin);
                 failures=0;
             } catch(COMException) {
                 // Recreate device resources after a display driver reset. Back off on repeated errors.
                 Release();
                 failures++;
-                timer.Interval=failures>2?1000:80;
+                Interval=failures>2?1000:80;
+                if(timer!=null) timer.Interval=Interval;
             }
         }
         void Release() {
@@ -55,7 +66,7 @@ namespace Aurelia {
             base.OnHandleDestroyed(e);
         }
         protected override void Dispose(bool disposing) {
-            if(disposing) {timer.Dispose(); Release();}
+            if(disposing) {if(timer!=null) timer.Dispose(); Release();}
             base.Dispose(disposing);
         }
     }
