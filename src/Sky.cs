@@ -11,6 +11,8 @@ namespace Aurelia {
         readonly Mote[] dust;
         readonly PointLight[] lights;
         readonly bool vertical;
+        readonly Flow flow;
+        readonly double brightness=Look.Haze/100.0;
         readonly double speed=1;
         readonly double unit;
         double preparedAt=double.NaN;
@@ -27,6 +29,7 @@ namespace Aurelia {
 
         // Filterable, premultiplied BGRA textures. The low alpha gives the glow an additive component.
         public int[] Texture(int id, out int w, out int h) {
+            if(id==0 && black && brightness==0) {w=h=1; return new[]{Color.Black.ToArgb()};}
             if(id==0) {w=448; h=252; return Haze(w,h);}
             int style=(id-1)/Colors;
             Color color=palette[(id-1)%Colors];
@@ -74,7 +77,7 @@ namespace Aurelia {
                     double direct=.211*ray+.08*low+.27*rim;
                     double fill=.068*ray+.085*low+.09*rim;
                     double edge=Math.Max(0,Math.Min(1,(direct+fill-.012)*14));
-                    double gain=edge*edge*(3-2*edge)*(bokeh?.52:1);
+                    double gain=brightness*edge*edge*(3-2*edge)*(bokeh?.52:1);
                     double dither=noiseSource.NextDouble()*gain;
                     backdrop[iy*w+ix]=Color.FromArgb(
                         Channel(gain*(direct*tint.R+fill*178)+dither),
@@ -84,6 +87,8 @@ namespace Aurelia {
                 }
                 double light=bokeh ? .026*deep : .211*ray+.065*mist+.08*low+.27*rim;
                 double haze=bokeh ? .011*sky : .068*ray+.085*low+.05*mist+.09*rim;
+                light*=brightness;
+                haze*=brightness;
                 double noise=noiseSource.NextDouble()*1.7;
                 int r=Channel(1+2*deep+light*tint.R+haze*178+noise);
                 int g=Channel(2+sky*(bokeh?17:6)+light*tint.G+haze*190+noise);
@@ -93,7 +98,8 @@ namespace Aurelia {
             return backdrop;
         }
 
-        public Sky(int index,Rectangle desktop=default(Rectangle),Size largest=default(Size)) {
+        public Sky(int index,Rectangle desktop=default(Rectangle),Size largest=default(Size),
+                   System.Collections.Generic.IEnumerable<Rectangle> areas=null) {
             Desktop=desktop;
             double density=1;
             if(!desktop.IsEmpty) {
@@ -101,6 +107,7 @@ namespace Aurelia {
                 double down=desktop.Height/(double)largest.Height;
                 density=Math.Min(8,across*down);
                 vertical=down>across;
+                if(areas!=null) flow=new Flow(desktop,areas,vertical);
                 speed=1/Math.Max(across,down);
                 unit=Math.Min(largest.Height,largest.Width*1.15);
             }
@@ -170,6 +177,7 @@ namespace Aurelia {
                         y=.5+.415*Math.Cos(a.Orbit+t*.044); break;
                 }
                 y+=a.Drift*(f+.57*Math.Cos(t*.21+a.Phase));
+                if(flow!=null && a.Layer>=1 && a.Layer<=4) y=flow.Guide(x,y);
                 double lum=(.61+.39*Math.Sin(t*a.Pulse+a.Phase))*a.Glow;
                 double spec=Math.Max(0,Math.Cos(t*.59+a.Orbit));
                 double square=spec*spec, fourth=square*square, eighth=fourth*fourth;
