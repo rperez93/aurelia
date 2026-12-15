@@ -9,17 +9,18 @@ namespace Aurelia {
         public static void Run() {
             var forms=new List<Form>();
             var renderers=new List<Direct2D>();
-            var skies=new List<Sky>();
+            var layout=Displays.Read();
+            var sky=Displays.Panorama(layout.Values);
+            var origins=new List<System.Drawing.Point>();
             try {
-                foreach(var rect in Displays.Read().Values) {
+                foreach(var rect in layout.Values) {
                     var form=new Form {FormBorderStyle=FormBorderStyle.None,ClientSize=rect.Size};
                     forms.Add(form);
-                    var sky=new Sky(skies.Count);
-                    skies.Add(sky);
+                    origins.Add(rect.Location);
                     var target=new Direct2D(form.Handle,rect.Size,sky);
                     renderers.Add(target);
                     Console.WriteLine("{0} hardware={1}",rect.Size,target.Hardware);
-                    target.Draw(sky,0);
+                    target.Draw(sky,0,rect.Location);
                 }
                 GC.Collect();
                 var p=Process.GetCurrentProcess();
@@ -28,7 +29,7 @@ namespace Aurelia {
                 int frames=0;
                 while(clock.Elapsed.TotalSeconds<8) {
                     double time=clock.Elapsed.TotalSeconds;
-                    for(int i=0;i<renderers.Count;i++) renderers[i].Draw(skies[i],time);
+                    for(int i=0;i<renderers.Count;i++) renderers[i].Draw(sky,time,origins[i]);
                     frames++;
                     int wait=(int)(frames*1000/60.0-clock.Elapsed.TotalMilliseconds);
                     if(wait>0) Thread.Sleep(wait);

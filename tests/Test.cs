@@ -8,19 +8,57 @@ namespace Aurelia {
         static void Check(bool condition,[System.Runtime.CompilerServices.CallerLineNumber] int line=0) {
             if(!condition) throw new Exception("Aurelia check failed at Test.cs line "+line);
         }
-        [STAThread]
-        public static void Main(string[] args) {
-            Program.SetProcessDpiAwarenessContext(new IntPtr(-4));
-            if(args.Length>0 && args[0]=="bench") {Bench.Run();return;}
-            Look.Load("3FEBB55");
-            Check(Look.Bokeh && Look.Black && Look.Value=="3FEBB55");
+        static void CheckPanorama(Rectangle first, Rectangle second) {
+            var sky=Displays.Panorama(new[]{first,second});
+            var desktop=Rectangle.Union(first,second);
+            Check(sky.Desktop==desktop);
+            foreach(double time in new[]{0.0,8.25}) {
+                using(var whole=Export.Frame(desktop.Size,time,sky,desktop.Location)) {
+                    foreach(var monitor in new[]{first,second}) {
+                        using(var part=Export.Frame(monitor.Size,time,sky,monitor.Location)) {
+                            int mismatches=0;
+                            for(int y=0;y<part.Height;y++) for(int x=0;x<part.Width;x++) {
+                                var a=whole.GetPixel(monitor.Left-desktop.Left+x,monitor.Top-desktop.Top+y);
+                                var b=part.GetPixel(x,y);
+                                if(Math.Abs(a.R-b.R)+Math.Abs(a.G-b.G)+Math.Abs(a.B-b.B)>5) mismatches++;
+                            }
+                            // Allow small interpolation differences between Direct2D targets.
+                            Check(mismatches<part.Width*part.Height/1000);
+                        }
+                    }
+                }
+            }
+        }
+
+        static void CheckBlack(string preset) {
+            Look.Load(preset);
+            Check(Look.Black && Look.Span && Look.Value==preset);
+            int w,h;
+            var bg=new Sky(0).Texture(0,out w,out h);
+            Check(w>1 && h>1);
+            Check(Color.FromArgb(bg[w/8]).B>20);
+            Check(bg[h/2*w+w-1]==Color.Black.ToArgb());
             using(var dark=Export.Frame(new Size(640,360),1)) {
                 int count=0;
                 for(int y=0;y<360;y+=4) for(int x=0;x<640;x+=4)
                     if(dark.GetPixel(x,y).ToArgb()==Color.Black.ToArgb()) count++;
-                Check(count>7000 && count<14400);
-                Console.WriteLine("True black confirmed between particles");
+                Console.WriteLine("Black samples for "+preset+": "+count+" of 14400");
+                Check(count>7200 && count<14400);
+                Check(dark.GetPixel(84,6).B>20);
             }
+        }
+
+        [STAThread]
+        public static void Main(string[] args) {
+            Program.SetProcessDpiAwarenessContext(new IntPtr(-4));
+            if(args.Length>0 && args[0]=="bench") {Bench.Run();return;}
+            Look.Load("764BEFF");
+            Check(Look.Black && Look.Bokeh && !Look.Span && Look.Value=="764BEFF");
+            CheckBlack("264BEFF");
+            CheckPanorama(new Rectangle(-264,0,264,160),new Rectangle(0,34,240,160));
+            CheckBlack("3FEBB55");
+            CheckPanorama(new Rectangle(30,-204,150,204),new Rectangle(0,0,228,150));
+            Console.WriteLine("Horizontal and vertical panorama crops matched at both times");
             Look.Load("1FEBB55");
             Check(!Look.Black);
             Check(Look.Bokeh && Look.Value=="1FEBB55");
@@ -57,7 +95,17 @@ namespace Aurelia {
                 Console.WriteLine("Display transitions passed. Active monitors: "+physical.Count);
                 foreach(var item in physical) Console.WriteLine(item.Key+" "+item.Value);
             }
-            using(var form=new Welcome(false)) Check(form.Controls.Count>=6);
+            foreach(bool installed in new[]{false,true}) using(var form=new Welcome(installed)) {
+                Check(form.FormBorderStyle==FormBorderStyle.None);
+                int buttons=0;
+                foreach(Control c in form.Controls) {
+                    if(c is WindowButton) {
+                        Check(c.AccessibleName=="Minimize" || c.AccessibleName=="Close");
+                        buttons++;
+                    }
+                }
+                Check(buttons==2);
+            }
             using(var frame=Export.Frame(new Size(640,360),0)) {
                 Check(frame.GetPixel(190,90)!=frame.GetPixel(590,350));
             }
@@ -73,7 +121,7 @@ namespace Aurelia {
             }
             Export.Preview("light-stream.png","0FFC075");
             Export.Preview("soft-focus.png","164BEFF");
-            Export.Preview("true-black.png","2FFC075");
+            Export.Preview("true-black.png","264BEFF");
             using(var host=new Form {ClientSize=new Size(210,130)}) {
                 var hwnd=host.Handle;
                 using(var mini=Process.Start(new ProcessStartInfo("AureliaSetup.exe","/p "+hwnd.ToInt64()) {UseShellExecute=false})) {

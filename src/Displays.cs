@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
@@ -38,19 +39,50 @@ namespace Aurelia {
         readonly Dictionary<string,int> seeds=new Dictionary<string,int>();
         readonly Dictionary<string,Rectangle> layout=new Dictionary<string,Rectangle>();
         readonly bool visible;
-        public Displays(bool visible) {this.visible=visible;}
+        readonly Stopwatch clock=Stopwatch.StartNew();
+        readonly Timer timer=new Timer {Interval=16};
+        public Displays(bool visible) {
+            this.visible=visible;
+            timer.Tick+=delegate {
+                double time=clock.Elapsed.TotalSeconds;
+                int interval=16;
+                foreach(var form in windows.Values) {
+                    var view=(Scene)form.Controls[0];
+                    view.NextFrame(time);
+                    interval=Math.Max(interval,view.Interval);
+                }
+                if(timer.Interval!=interval) timer.Interval=interval;
+            };
+        }
+        public static Sky Panorama(IEnumerable<Rectangle> areas) {
+            Rectangle desktop=Rectangle.Empty;
+            Size largest=Size.Empty;
+            foreach(var rect in areas) {
+                desktop=desktop.IsEmpty?rect:Rectangle.Union(desktop,rect);
+                largest.Width=Math.Max(largest.Width,rect.Width);
+                largest.Height=Math.Max(largest.Height,rect.Height);
+            }
+            return new Sky(0,desktop,largest);
+        }
         public int Count {get {return windows.Count;}}
         public Form Window(string device) {return windows[device];}
         public bool Refresh(SortedDictionary<string,Rectangle> current) {
             // Transient empty layouts can occur during a dock or driver transition.
             if(current.Count==0) return false;
-            bool changed=false;
+            bool changed=layout.Count!=current.Count;
+            foreach(var pair in current) {
+                Rectangle old;
+                if(!layout.TryGetValue(pair.Key,out old) || old!=pair.Value ||
+                   (visible && windows[pair.Key].Bounds!=pair.Value)) changed=true;
+            }
+            if(!changed) return false;
+            timer.Stop();
+            var panorama=Look.Span && current.Count>1 ? Panorama(current.Values) : null;
             foreach(string id in new List<string>(windows.Keys)) {
                 if(current.ContainsKey(id)) continue;
                 windows[id].Dispose();
                 windows.Remove(id);
                 layout.Remove(id);
-                changed=true;
             }
             foreach(var entry in current) {
                 string id=entry.Key;
@@ -70,24 +102,23 @@ namespace Aurelia {
                     form.MouseDown+=delegate {Application.ExitThread();};
                     windows[id]=form;
                 }
-                Rectangle old;
-                bool created=!layout.TryGetValue(id,out old);
-                if(!created && old==area && (!visible || form.Bounds==area)) continue;
-                changed=true;
-                if(created || old.Size!=area.Size) {
-                    if(form.Controls.Count!=0) form.Controls[0].Dispose();
-                    var scene=new Scene(seeds[id]) {Dock=DockStyle.Fill};
-                    scene.MouseDown+=delegate {Application.ExitThread();};
-                    form.Controls.Add(scene);
-                }
+                bool created=!layout.ContainsKey(id);
+                if(form.Controls.Count!=0) form.Controls[0].Dispose();
+                var scene=new Scene(panorama??new Sky(seeds[id]),panorama==null?Point.Empty:area.Location) {
+                    Dock=DockStyle.Fill
+                };
+                scene.MouseDown+=delegate {Application.ExitThread();};
+                form.Controls.Add(scene);
                 form.Bounds=area;
                 if(visible && created) form.Show();
                 form.Bounds=area;
                 layout[id]=area;
             }
-            return changed;
+            if(visible) timer.Start();
+            return true;
         }
         public void Dispose() {
+            timer.Dispose();
             foreach(var f in windows.Values) f.Dispose();
             windows.Clear();
         }

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.0
+
+- Add **Span displays** to carry particles across the current Windows monitor layout, including stacked and offset screens. Turn it off for independent views.
+- Keep the light beam, reflections and particle glow over pure black in both motion styles.
+- Integrate Minimize and Close into the preview. Drag the preview to move the window or press Esc to close it.
+- Preserve existing motion, color and background preferences. Spanning starts enabled.
+
 ## 1.1.0
 
 First public release.

@@ -94,11 +94,13 @@ namespace Aurelia {
                 }
             } catch {Dispose();throw;}
         }
-        public void Draw(Sky sky,double seconds) {
+        public void Draw(Sky sky,double seconds,Point origin=default(Point)) {
+            var world=sky.Desktop.IsEmpty?new Rectangle(Point.Empty,Size):sky.Desktop;
+            world.Offset(-origin.X,-origin.Y);
             begin(target);
-            var rect=new Box {Right=Size.Width,Bottom=Size.Height};
+            var rect=new Box {Left=world.Left,Top=world.Top,Right=world.Right,Bottom=world.Bottom};
             paint(target,textures[0],ref rect,1,1,IntPtr.Zero);
-            sky.Draw(this,seconds);
+            sky.Draw(this,seconds,world);
             Marshal.ThrowExceptionForHR(end(target,IntPtr.Zero,IntPtr.Zero));
         }
         public void Light(int shape,int color,double x,double y,double radius,double intensity) {

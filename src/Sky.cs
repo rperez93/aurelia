@@ -9,6 +9,15 @@ namespace Aurelia {
         readonly double offset;
         readonly Random rng;
         readonly Mote[] dust;
+        readonly PointLight[] lights;
+        readonly bool vertical;
+        readonly double speed=1;
+        readonly double unit;
+        double preparedAt=double.NaN;
+        public readonly Rectangle Desktop;
+        struct PointLight {
+            public double X,Y,Lum;
+        }
         readonly bool bokeh=Look.Bokeh, black=Look.Black;
         const double Tau = Math.PI * 2;
         struct Mote {
@@ -18,7 +27,6 @@ namespace Aurelia {
 
         // Filterable, premultiplied BGRA textures. The low alpha gives the glow an additive component.
         public int[] Texture(int id, out int w, out int h) {
-            if(id==0 && black) {w=h=1; return new[]{Color.Black.ToArgb()};}
             if(id==0) {w=448; h=252; return Haze(w,h);}
             int style=(id-1)/Colors;
             Color color=palette[(id-1)%Colors];
@@ -61,6 +69,19 @@ namespace Aurelia {
                 double low=Fog(x-.05,y-.95,.32,.33);
                 double mist=Fog(x-.31,y-.56,.28,.65);
                 double rim=Fog(x-.137,y+.022,.045,.09);
+                if(black) {
+                    // Keep the local light sources. Outside their falloff there is no sky or noise.
+                    double direct=.211*ray+.08*low+.27*rim;
+                    double fill=.068*ray+.085*low+.09*rim;
+                    double edge=Math.Max(0,Math.Min(1,(direct+fill-.012)*14));
+                    double gain=edge*edge*(3-2*edge)*(bokeh?.52:1);
+                    double dither=noiseSource.NextDouble()*gain;
+                    backdrop[iy*w+ix]=Color.FromArgb(
+                        Channel(gain*(direct*tint.R+fill*178)+dither),
+                        Channel(gain*(direct*tint.G+fill*190)+dither),
+                        Channel(gain*(direct*tint.B+fill*218)+dither)).ToArgb();
+                    continue;
+                }
                 double light=bokeh ? .026*deep : .211*ray+.065*mist+.08*low+.27*rim;
                 double haze=bokeh ? .011*sky : .068*ray+.085*low+.05*mist+.09*rim;
                 double noise=noiseSource.NextDouble()*1.7;
@@ -72,7 +93,17 @@ namespace Aurelia {
             return backdrop;
         }
 
-        public Sky(int index) {
+        public Sky(int index,Rectangle desktop=default(Rectangle),Size largest=default(Size)) {
+            Desktop=desktop;
+            double density=1;
+            if(!desktop.IsEmpty) {
+                double across=desktop.Width/(double)largest.Width;
+                double down=desktop.Height/(double)largest.Height;
+                density=Math.Min(8,across*down);
+                vertical=down>across;
+                speed=1/Math.Max(across,down);
+                unit=Math.Min(largest.Height,largest.Width*1.15);
+            }
             offset=index*6.42;
             rng=new Random(42007+index*211);
             var tint=Look.Tint;
@@ -82,7 +113,9 @@ namespace Aurelia {
                     (int)(tint.G+(224-tint.G)*silver),(int)(tint.B+(255-tint.B)*silver));
             }
             palette[Colors-1]=Color.FromArgb((int)(tint.R*.52),(int)(tint.G*.63+58),(int)(tint.B*.53+95));
-            dust=new Mote[bokeh?355:1540];
+            int batch=bokeh?355:1540;
+            dust=new Mote[(int)Math.Round(batch*density)];
+            lights=new PointLight[dust.Length];
             for(int i=0;i<dust.Length;i++) {
                 Mote a=new Mote();
                 a.X=Rand(); a.Y=Normal();
@@ -97,14 +130,15 @@ namespace Aurelia {
                 a.Drift=.01+.027*Rand();
                 if(a.Layer==0) {a.Y=Rand(); a.Speed*=.73; a.Glow*=bokeh?1.05:.59;}
                 if(a.Layer==2) {a.Size*=.78; a.Drift*=.65;}
-                if(i<(bokeh?86:88)) {
+                if(i%batch<(bokeh?86:88)) {
                     a.Layer=4; a.Size=4+Math.Pow(a.Depth,2)*16;
                     a.Glow=(.16+.70*Rand())*Math.Pow(6/a.Size,.93);
                     a.Speed*=1.1; a.Drift*=1.55; a.Y*=1.28;
                 }
-                if(i<(bokeh?13:5)) {
+                if(i%batch<(bokeh?13:5)) {
                     a.Layer=5;
                     a.Size=(bokeh?74:48)+Rand()*(bokeh?141:62);
+                    if(black && bokeh) a.Size*=.60;
                     a.Glow=(bokeh?.102:.024)+.035*Rand();
                     a.Y=Rand(); a.Speed*=.83; a.Drift*=1.7;
                 }
@@ -114,13 +148,14 @@ namespace Aurelia {
                 dust[i]=a;
             }
         }
-        public void Draw(Direct2D canvas,double seconds) {
+        // All views use the same positions and brightness at a given tick.
+        void Prepare(double seconds) {
+            if(seconds==preparedAt) return;
+            preparedAt=seconds;
             double t=seconds+offset;
-            int w=canvas.Size.Width,h=canvas.Size.Height;
-            double scale=Math.Min(h,w*1.15)/900.0;
             for(int i=0;i<dust.Length;i++) {
                 Mote a=dust[i];
-                double u=a.X+t*a.Speed;
+                double u=a.X+t*a.Speed*speed;
                 double x=(u-Math.Floor(u))*1.18-.09;
                 double y=.84-.54*x+.035*Math.Sin(x*6.1+t*.12-.92)+.034*Math.Sin(x*8.1-t*.095);
                 double f=Math.Sin(x*5.2+t*.13+a.Orbit);
@@ -135,14 +170,27 @@ namespace Aurelia {
                         y=.5+.415*Math.Cos(a.Orbit+t*.044); break;
                 }
                 y+=a.Drift*(f+.57*Math.Cos(t*.21+a.Phase));
-                double px=x*w,py=y*h;
                 double lum=(.61+.39*Math.Sin(t*a.Pulse+a.Phase))*a.Glow;
                 double spec=Math.Max(0,Math.Cos(t*.59+a.Orbit));
                 double square=spec*spec, fourth=square*square, eighth=fourth*fourth;
                 double shine=eighth*eighth*square;
                 if(a.Layer<4) lum*=1.05+1.31*shine;
                 if(a.Layer==5) lum=a.Glow*(.70+.25*Math.Sin(a.Phase+t*.16));
-                double size=a.Size*scale;
+                lights[i]=new PointLight { X=vertical?y:x, Y=vertical?x:y, Lum=lum };
+            }
+        }
+
+        public void Draw(Direct2D canvas,double seconds,Rectangle world) {
+            Prepare(seconds);
+            double scale=(unit>0?unit:Math.Min(world.Height,world.Width*1.15))/900.0;
+            for(int i=0;i<dust.Length;i++) {
+                double px=lights[i].X*world.Width+world.X,py=lights[i].Y*world.Height+world.Y;
+                double size=dust[i].Size*scale;
+                // Cull only when the complete glow is outside this viewport.
+                double extent=Math.Max(6,Math.Max(18*scale,size*6));
+                if(px < -extent || py < -extent || px>canvas.Size.Width+extent || py>canvas.Size.Height+extent) continue;
+                Mote a=dust[i];
+                double lum=lights[i].Lum;
                 if(a.Layer>=4) {
                     canvas.Light(1,a.Color,px,py,Math.Max(2.2,size),lum);
                     if(a.Layer==4) canvas.Light(0,a.Color,px,py,size*1.9,lum*.45);
