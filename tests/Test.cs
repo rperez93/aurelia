@@ -1,4 +1,6 @@
 using System;
+using System.Text;
+using System.IO;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Diagnostics;
@@ -48,10 +50,95 @@ namespace Aurelia {
             }
         }
 
+        static void CheckFlow(bool vertical) {
+            var a=new Rectangle(-200,0,200,100);
+            var b=new Rectangle(0,90,200,100);
+            if(vertical) {
+                a=new Rectangle(0,-200,100,200);
+                b=new Rectangle(90,0,100,200);
+            }
+            var guide=new Flow(Rectangle.Union(a,b),new[]{a,b},vertical);
+            foreach(double y in new[]{.45,.57,.70}) {
+                double join=guide.Guide(.5,y);
+                Check(join*190>90 && join*190<100);
+                double left=guide.Guide(.49999,y),right=guide.Guide(.50001,y);
+                Check(Math.Abs(left-right)<.0001 && Math.Abs(left+right-2*join)<1e-8);
+            }
+            CheckPanorama(a,b);
+        }
+
+        static void CheckHaze() {
+            int w,h;
+            Look.Load("264BEFF-0");
+            Check(Look.Haze==0 && Look.Value=="264BEFF-0");
+            var off=new Sky(0).Texture(0,out w,out h);
+            Check(Array.TrueForAll(off,p=>p==Color.Black.ToArgb()));
+            Look.Load("264BEFF");
+            Check(Look.Haze==100);
+            var normal=new Sky(0).Texture(0,out w,out h);
+            Look.Load("264BEFF-200");
+            var bright=new Sky(0).Texture(0,out w,out h);
+            Check(Color.FromArgb(bright[w/8]).G>Color.FromArgb(normal[w/8]).G);
+            Check(bright[w*h-1]==Color.Black.ToArgb());
+            foreach(string bad in new[]{"0112233-201","0112233--1","0112233-","0112233-1-2"}) {
+                Look.Load(bad);
+                Check(Look.Value=="264BEFF-200");
+            }
+        }
+
+        static void CheckUpdates() {
+            var current=new Version(1,1,0,0);
+            string json="{\"tag_name\":\"v1.3.0\",\"body\":\"Fallback\",\"assets\":[{\"name\":\"AureliaSetup.exe\","+
+                "\"size\":3,\"digest\":\"sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\"}]}";
+            var release=Release.Parse(Encoding.UTF8.GetBytes(json));
+            Check(release.Available && release.Notes=="Fallback" && release.Version>current);
+            release.Verify(Encoding.UTF8.GetBytes("abc"));
+            try {release.Verify(Encoding.UTF8.GetBytes("abd"));Check(false);} catch(InvalidDataException) {}
+            foreach(string bad in new[]{"v1.3.0-beta","v1.3.0/../bad"}) {
+                try {Release.Parse(Encoding.UTF8.GetBytes(json.Replace("v1.3.0",bad)));Check(false);}
+                catch(InvalidDataException) {}
+            }
+            Check(!Release.Parse(Encoding.UTF8.GetBytes(json.Replace("sha256","sha1"))).Available);
+            string log="## Unreleased\nFuture\n## 1.4.0\nFuture\n## 1.3.0\n**Haze**\n## [1.2.0]\nSpan\n## 1.1.0\nOld";
+            string changes=Release.Changes(log,current,release.Version);
+            Check(changes.Contains("Haze") && changes.Contains("Span") && !changes.Contains("Future") &&
+                !changes.Contains("Old") && !changes.Contains("**"));
+            Check(Release.Changes(log,release.Version,release.Version)=="");
+        }
+
+        // Explicit integration test only. Never launch a downloaded executable.
+        static void CheckGitHub() {
+            var release=Release.Check(new Version(1,0,0,0)).GetAwaiter().GetResult();
+            Console.WriteLine(release.Tag+"\n"+release.Notes);
+            Check(release.Notes.Contains("Version "+release.Version.ToString(3)) && release.Notes.Contains("Version 1.1.0"));
+            var folder=Path.Combine(Path.GetTempPath(),"AureliaTest-"+Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+            try {
+                var path=release.Download(folder).GetAwaiter().GetResult();
+                release.Verify(File.ReadAllBytes(path));
+                Console.WriteLine("GitHub download, assembly version and SHA-256 passed");
+                if(release.Version<Release.Current) {
+                    string target=Path.Combine(folder,"Aurelia.scr");
+                    File.Copy(path,target);
+                    Check(Setup.OlderVersion(target)==release.Version);
+                    Setup.Upgrade("AureliaSetup.exe",target,release.Version);
+                    Check(Setup.OlderVersion(target)==null);
+                    release.Verify(File.ReadAllBytes(Directory.GetFiles(folder,"*.bak")[0]));
+                    Console.WriteLine("Upgrade and backup passed");
+                }
+            } finally {Directory.Delete(folder,true);}
+        }
+
         [STAThread]
         public static void Main(string[] args) {
             Program.SetProcessDpiAwarenessContext(new IntPtr(-4));
             if(args.Length>0 && args[0]=="bench") {Bench.Run();return;}
+            if(args.Length>0 && args[0]=="github") {CheckGitHub();return;}
+            CheckUpdates();
+            CheckHaze();
+            CheckFlow(false);
+            CheckFlow(true);
+            Console.WriteLine("Changelog, installer verification, haze and narrow joins passed");
             Look.Load("764BEFF");
             Check(Look.Black && Look.Bokeh && !Look.Span && Look.Value=="764BEFF");
             CheckBlack("264BEFF");
@@ -98,13 +185,24 @@ namespace Aurelia {
             foreach(bool installed in new[]{false,true}) using(var form=new Welcome(installed)) {
                 Check(form.FormBorderStyle==FormBorderStyle.None);
                 int buttons=0;
+                bool updates=false,launch=false,slider=false;
                 foreach(Control c in form.Controls) {
+                    if(c.Text=="Check for updates") updates=true;
+                    if(c.Text=="Start now") launch=true;
+                    if(c is TrackBar) {
+                        var haze=(TrackBar)c;
+                        Check(haze.Value==100 && haze.Minimum==0 && haze.Maximum==200);
+                        haze.Value=75;
+                        Check(Look.Haze==75);
+                        haze.Value=100;
+                        slider=true;
+                    }
                     if(c is WindowButton) {
                         Check(c.AccessibleName=="Minimize" || c.AccessibleName=="Close");
                         buttons++;
                     }
                 }
-                Check(buttons==2);
+                Check(buttons==2 && updates && slider && launch==installed);
             }
             using(var frame=Export.Frame(new Size(640,360),0)) {
                 Check(frame.GetPixel(190,90)!=frame.GetPixel(590,350));

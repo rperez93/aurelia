@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.0
+
+- Set **Haze** from 0% to 200%. Keep the original look at 100% or turn off the light beam while preserving particle glow.
+- Guide the particle stream through shared monitor edges, including narrow overlaps on offset and stacked displays.
+- Use **Start now** in installed settings to request the screensaver once. Aurelia exits on session changes and leaves the Windows lock screen alone.
+- Click **Check for updates** to read changes since your version. Choose whether to download the installer, open it and apply the update.
+- Check the installer against GitHub's SHA-256 digest and back up the previous version during an upgrade.
+
 ## 1.2.0
 
 - Add **Span displays** to carry particles across the current Windows monitor layout, including stacked and offset screens. Turn it off for independent views.

@@ -51,6 +51,8 @@ namespace Aurelia {
                     view.NextFrame(time);
                     interval=Math.Max(interval,view.Interval);
                 }
+                // Submit the complete set of views in this tick. Avoid independent WM_PAINT delays.
+                foreach(var form in windows.Values) form.Controls[0].Update();
                 if(timer.Interval!=interval) timer.Interval=interval;
             };
         }
@@ -62,7 +64,7 @@ namespace Aurelia {
                 largest.Width=Math.Max(largest.Width,rect.Width);
                 largest.Height=Math.Max(largest.Height,rect.Height);
             }
-            return new Sky(0,desktop,largest);
+            return new Sky(0,desktop,largest,areas);
         }
         public int Count {get {return windows.Count;}}
         public Form Window(string device) {return windows[device];}

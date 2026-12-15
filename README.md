@@ -20,7 +20,9 @@ The animation is generated from original artwork and code. Aurelia is an indepen
 | ![Soft blue bokeh drifting across a midnight background](docs/soft-focus.png) | ![Blue light beam and Glacier particles on a pure black background](docs/true-black.png) |
 | Large, defocused lights and smaller points at different depths. | The light beam and particle glow fade into pure black. |
 
-Both motion styles support **True black**. It removes the blue background and haze while keeping localized lighting. Unlit pixels stay at `#000000`. Pick Champagne, Glacier, Iris, Jade or Rose, or click **Custom** to choose a color. The live preview updates before you save.
+Both motion styles support **True black**. It removes the blue background while keeping localized lighting. Unlit pixels stay at `#000000`. Pick Champagne, Glacier, Iris, Jade or Rose, or click **Custom** to choose a color. The live preview updates before you save.
+
+Adjust **Haze** from 0% to 200% to control the light beam and ambient glow. At 0% with True black, only the particles light up. **Reset haze** returns to the original 100% brightness. Existing presets start at 100%.
 
 ## Install on Windows
 
@@ -30,15 +32,29 @@ Both motion styles support **True black**. It removes the blue background and ha
 
 Drag the animated preview to move the borderless window. Use the controls in the upper-right corner to minimize or close it. Esc also closes the window.
 
-Setup copies the screensaver to `%LOCALAPPDATA%\Aurelia\Aurelia.scr` and stores its appearance in `appearance.txt`. Closing setup before installation leaves the Windows selection unchanged. Aurelia runs offline without a background service or a video player.
+Setup copies the screensaver to `%LOCALAPPDATA%\Aurelia\Aurelia.scr` and stores its appearance in `appearance.txt`. Closing setup before installation leaves the Windows selection unchanged. The animation runs offline without a background service or video player.
 
 - **Change the look** by searching Windows for **Change screen saver**, selecting Aurelia and opening **Settings**.
-- **Update** by selecting another screensaver, closing the settings window and moving the previous `Aurelia.scr` out of the folder. Leave `appearance.txt` in place to keep your preferences. Run the new setup.
+- **Start now** in installed settings asks Windows to run the selected Aurelia screensaver once using your saved settings. **Preview full screen** lets you try unsaved changes.
 - **Remove** by selecting **None** or a different screensaver, clicking **OK**, then deleting the Aurelia folder under `%LOCALAPPDATA%`.
+
+### Locking your PC
+
+Use **Win+L** to lock the PC. **Start now** requests a screensaver and does not guarantee a lock. Set **On resume, display logon screen** in Windows if you want sign-in after the screensaver. Windows uses a [separate desktop for sign-in](https://learn.microsoft.com/en-us/windows/win32/winstation/desktops). Aurelia leaves the lock picture alone, exits on session changes and never starts itself on unlock.
+
+## Updating Aurelia
+
+Only **Check for updates** contacts GitHub. In Aurelia settings or setup, click it to check the latest stable release. If an update is available, read the [changelog](CHANGELOG.md) for every version since yours. If the tagged changelog is unavailable, Aurelia shows the GitHub release notes.
+
+1. Choose **Later** to dismiss the changelog or **Download setup** to save the installer under `%LOCALAPPDATA%\Aurelia\Updates`.
+2. Aurelia verifies the size and SHA-256 digest from GitHub and checks the setup name and version before offering to open it. The executable is unsigned.
+3. Close Windows Screen Saver Settings if it is previewing the previous version. Click **Update Aurelia** in setup. It backs up the old screensaver alongside the installed file and keeps your Windows settings.
+
+For versions before 1.3.0, [download the latest setup](https://github.com/rperez93/aurelia/releases/latest/download/AureliaSetup.exe) and follow step 3.
 
 ## Rendering and multiple displays
 
-**Span displays** is on by default. Aurelia reads the live layout from Windows and draws one continuous scene across extended displays. Particles crossing a shared edge continue on the adjacent monitor. Offset and stacked displays use their actual positions. Gaps hide the corresponding part of the animation.
+**Span displays** is on by default. Aurelia reads the live layout from Windows and draws one continuous scene across extended displays. Particles crossing a shared edge continue on the adjacent monitor. On offset and stacked displays the central stream bends toward the widest shared part of each edge and narrows at small overlaps. Gaps hide the corresponding part of the animation.
 
 Arrange the screens in **Settings → System → Display** to match your desk. The scene follows Windows pixel coordinates. Physical bezel widths and differences in pixel density can affect alignment. Clear **Span displays** to give each monitor its own independent scene.
 
@@ -55,7 +71,7 @@ Build.cmd test
 AureliaSetup.exe
 ```
 
-`Build.cmd` builds just the setup executable. The test command also exercises horizontal and vertical panorama seams, display changes, color settings, true black pixels and localized lighting, both Direct2D target types where available and the Windows preview host. It exports three PNG previews in the repository root. Run `Test.exe bench` to measure frame submission rate, process CPU and memory on hidden targets sized for the current displays. These figures exclude the cost of visible desktop composition.
+`Build.cmd` builds just the setup executable. The test command also exercises changelog filtering, installer checksums, haze levels, horizontal and vertical panorama seams, display changes, color settings, true black pixels and localized lighting, both Direct2D target types where available and the Windows preview host. It exports three PNG previews in the repository root. Run `Test.exe bench` to measure frame submission rate, process CPU and memory on hidden targets sized for the current displays. These figures exclude the cost of visible desktop composition. The optional `Test.exe github` integration test fetches the live changelog and verifies a temporary download without running it.
 
 | Windows command | Behavior |
 | --- | --- |
