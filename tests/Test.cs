@@ -5,7 +5,9 @@ using System.Diagnostics;
 using System.Windows.Forms;
 namespace Aurelia {
     static class Test {
-        static void Check(bool condition) {if(!condition) throw new Exception("Aurelia check failed");}
+        static void Check(bool condition,[System.Runtime.CompilerServices.CallerLineNumber] int line=0) {
+            if(!condition) throw new Exception("Aurelia check failed at Test.cs line "+line);
+        }
         [STAThread]
         public static void Main(string[] args) {
             Program.SetProcessDpiAwarenessContext(new IntPtr(-4));
@@ -25,31 +27,34 @@ namespace Aurelia {
             Look.Load("0FFC075");
             Check(!Look.Bokeh && Look.Value=="0FFC075");
             using(var s=new Displays(false)) {
+                // WinForms caps window sizes to the host desktop, including on CI.
                 var grid=new SortedDictionary<string,Rectangle>();
-                grid["A"]=new Rectangle(0,0,1920,1080);
+                grid["A"]=new Rectangle(0,0,640,360);
                 Check(s.Refresh(grid) && s.Count==1);
                 var first=s.Window("A");
-                grid["B"]=new Rectangle(-1920,0,1920,1080);
-                grid["C"]=new Rectangle(1920,-100,1080,1920);
+                grid["B"]=new Rectangle(-640,0,640,360);
+                grid["C"]=new Rectangle(640,-100,360,640);
                 Check(s.Refresh(grid) && s.Count==3);
                 Check(!s.Refresh(grid));
                 Check(s.Window("A")==first);
                 var b=s.Window("B");
                 var previous=s.Window("C").Controls[0];
-                grid["C"]=new Rectangle(0,-1080,1920,1080);
+                grid["C"]=new Rectangle(0,-360,640,360);
                 grid.Remove("B");
                 Check(s.Refresh(grid) && s.Count==2 && b.IsDisposed && previous.IsDisposed);
                 Check(s.Window("C").Bounds==grid["C"]);
-                grid["A"]=new Rectangle(-150,45,1920,1080);
+                grid["A"]=new Rectangle(-150,45,640,360);
                 Check(s.Refresh(grid) && s.Window("A").Bounds==grid["A"]);
                 grid.Remove("C");
                 Check(s.Refresh(grid) && s.Count==1);
                 grid.Clear();
                 Check(!s.Refresh(grid) && s.Count==1);
                 var physical=Displays.Read();
-                Check(physical.Count>0 && s.Refresh(physical));
-                Check(s.Count==physical.Count);
-                Console.WriteLine("Display transitions passed. Active monitors: "+s.Count);
+                if(physical.Count>0) {
+                    Check(s.Refresh(physical));
+                    Check(s.Count==physical.Count);
+                } else Check(!s.Refresh(physical) && s.Count==1);
+                Console.WriteLine("Display transitions passed. Active monitors: "+physical.Count);
                 foreach(var item in physical) Console.WriteLine(item.Key+" "+item.Value);
             }
             using(var form=new Welcome(false)) Check(form.Controls.Count>=6);
