@@ -1,0 +1,12 @@
+*.exe
+*.scr
+*.pdb
+*.user
+*.suo
+.vs/
+bin/
+obj/
+/*.png
+/*.mp4
+/*.zip
+Thumbs.db

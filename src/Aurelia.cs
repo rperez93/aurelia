@@ -1,0 +1,213 @@
+using System;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Windows.Forms;
+
+[assembly: AssemblyTitle("Aurelia")]
+[assembly: AssemblyDescription("Midnight gold particle screensaver")]
+[assembly: AssemblyProduct("Aurelia")]
+[assembly: AssemblyVersion("1.1.0.0")]
+
+namespace Aurelia {
+    static class Program {
+        [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr value);
+        [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr handle);
+        [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr handle,out Rectangle rect);
+        [DllImport("user32.dll")] static extern IntPtr SetParent(IntPtr child,IntPtr parent);
+
+        [STAThread]
+        public static void Main(string[] args) {
+            SetProcessDpiAwarenessContext(new IntPtr(-4));
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
+            string option=args.Length==0 ? "" : args[0].ToLowerInvariant().Replace('-','/');
+            bool installed=Path.GetExtension(Application.ExecutablePath).Equals(".scr",StringComparison.OrdinalIgnoreCase);
+            Look.Load((option=="/s" && args.Length==2) ? args[1] : null);
+            if(option=="/s" || option=="/preview") {
+                Fullscreen();
+                return;
+            }
+            if(option=="/p" || option.StartsWith("/p:")) {
+                long value;
+                if(!long.TryParse(args.Length>1 ? args[1] : option.Substring(Math.Min(3,option.Length)),out value)) return;
+                IntPtr host=new IntPtr(value);
+                if(IsWindow(host)) Miniature(host);
+                return;
+            }
+
+            if(option=="" || option=="/c" || option.StartsWith("/c:"))
+                Application.Run(new Welcome(installed));
+        }
+
+        static void Fullscreen() {
+            using(var screens=new Displays(true))
+            using(var check=new Timer {Interval=50}) {
+                if(!screens.Refresh(Displays.Read())) return;
+                Point start=Cursor.Position;
+                int ticks=0;
+                check.Tick+=delegate {
+                    Point p=Cursor.Position;
+                    bool moved=Math.Abs(p.X-start.X)>4 || Math.Abs(p.Y-start.Y)>4;
+                    if(++ticks%15==0 || moved) {
+                        if(screens.Refresh(Displays.Read())) start=Cursor.Position;
+                        else if(moved) Application.ExitThread();
+                    }
+                };
+                Cursor.Hide();
+                try {check.Start(); Application.Run();}
+                finally {check.Stop(); Cursor.Show();}
+            }
+        }
+
+        static void Miniature(IntPtr host) {
+            Rectangle size;
+            if(!GetClientRect(host,out size) || size.Width<=0 || size.Height<=0) return;
+            using(var mini=new Form {TopLevel=false,ShowInTaskbar=false,FormBorderStyle=FormBorderStyle.None,
+                Bounds=size,BackColor=Color.Black}) {
+                SetParent(mini.Handle,host);
+                mini.Controls.Add(new Scene(0,true) { Dock=DockStyle.Fill });
+                using(var watch=new Timer {Interval=350}) {
+                    watch.Tick+=delegate {
+                        if(!IsWindow(host) || mini.IsDisposed) Application.ExitThread();
+                    };
+                    watch.Start();
+                    mini.Show();
+                    Application.Run();
+                }
+            }
+        }
+    }
+
+    sealed class Welcome : Form {
+        readonly bool installed;
+        readonly float factor;
+        int D(int v) {return (int)Math.Round(v*factor);}
+        Rectangle Box(int x,int y,int w,int h) {return new Rectangle(D(x),D(y),D(w),D(h));}
+        static Color Ink=Color.FromArgb(10,15,28);
+        static Color Gold=Color.FromArgb(249,210,154);
+        readonly Button[] swatches=new Button[5];
+        Button stream, focus, custom;
+        Scene scene;
+        Label tintName;
+        void SelectLook(bool recreate=true) {
+            stream.BackColor=Look.Bokeh ? Ink:Gold;
+            stream.ForeColor=Look.Bokeh ? Color.White:Ink;
+            focus.BackColor=Look.Bokeh ? Gold:Ink;
+            focus.ForeColor=Look.Bokeh ? Ink:Color.White;
+            string name="#"+Look.Value.Substring(1);
+            for(int i=0;i<swatches.Length;i++) {
+                bool active=Look.Tint.ToArgb()==Look.Tints[i].ToArgb();
+                if(active) name=Look.Names[i];
+                swatches[i].Text=active?"✓":"";
+            }
+            tintName.Text=name;
+            if(recreate) scene.Recolor();
+        }
+        public Welcome(bool settings) {
+            installed=settings;
+            var area=Screen.FromPoint(Cursor.Position).WorkingArea;
+            using(var g=Graphics.FromHwnd(IntPtr.Zero))
+                factor=Math.Min(g.DpiX/96f,Math.Min((area.Height-70)/643f,(area.Width-30)/812f));
+            AutoScaleMode=AutoScaleMode.None;
+            ClientSize=Box(0,0,800,636).Size;
+            Text=installed?"Aurelia":"Aurelia Setup";
+            BackColor=Ink;
+            FormBorderStyle=FormBorderStyle.FixedSingle;
+            MaximizeBox=false;
+            StartPosition=FormStartPosition.CenterScreen;
+            ShowIcon=false;
+            var picture=Box(0,0,800,338);
+            scene=new Scene(0) {Bounds=picture};
+            Controls.Add(scene);
+            Caption("Aurelia",30,351,300,48,32,Color.White);
+            Caption("PARTICLE SCREENSAVER",460,363,308,28,13,Gold,ContentAlignment.MiddleRight);
+            Caption("Motion",32,414,95,40,16,Color.White);
+            stream=ButtonAt("Light stream",135,413,155,false);
+            focus=ButtonAt("Soft focus",300,413,150,false);
+            stream.Click+=delegate {Look.Bokeh=false; SelectLook();};
+            focus.Click+=delegate {Look.Bokeh=true; SelectLook();};
+            var black=new CheckBox {Text="True black",Checked=Look.Black,ForeColor=Color.White,
+                Bounds=Box(598,413,172,43),Font=new Font("Segoe UI",D(16),FontStyle.Regular,GraphicsUnit.Pixel)};
+            black.CheckedChanged+=delegate { Look.Black=black.Checked; scene.Recolor(); };
+            Controls.Add(black);
+            Caption("Color",32,469,90,40,16,Color.White);
+            for(int i=0;i<swatches.Length;i++) {
+                int k=i;
+                Button tile=ButtonAt("",135+55*i,468,43,false);
+                tile.BackColor=Look.Tints[i];
+                tile.ForeColor=Ink;
+                tile.AccessibleName=Look.Names[i];
+                tile.FlatAppearance.BorderSize=0;
+                tile.FlatAppearance.MouseOverBackColor=ControlPaint.Light(Look.Tints[i]);
+                tile.Click+=delegate {Look.Tint=Look.Tints[k]; SelectLook();};
+                swatches[i]=tile;
+            }
+            custom=ButtonAt("Custom…",414,468,112,false);
+            custom.Click+=delegate {
+                using(var dialog=new ColorDialog {Color=Look.Tint,FullOpen=true}) {
+                    if(dialog.ShowDialog(this)==DialogResult.OK) { Look.Tint=dialog.Color; SelectLook(); }
+                }
+            };
+            tintName=new Label {Bounds=Box(540,469,220,40),TextAlign=ContentAlignment.MiddleLeft,ForeColor=Color.White,
+                Font=new Font("Segoe UI",D(15),FontStyle.Regular,GraphicsUnit.Pixel)};
+            Controls.Add(tintName);
+            SelectLook(false);
+            Caption(installed ? "Move the mouse or press any key to exit. Set the wait time in Windows Screen Saver Settings."
+                : "Preview spans all displays. Install selects Aurelia in Windows Screen Saver Settings.",32,527,742,28,15,Color.FromArgb(181,194,219));
+            var preview=ButtonAt("Preview full screen",32,568,211,false);
+            preview.Click+=async delegate {
+                try {
+                    using(var proc=Process.Start(new ProcessStartInfo(Application.ExecutablePath,"/s "+Look.Value) {UseShellExecute=false})) {
+                        Hide();
+                        await System.Threading.Tasks.Task.Run((Action)proc.WaitForExit);
+                    }
+                } catch(Exception ex) { MessageBox.Show(ex.Message,"Preview"); }
+                finally { Show(); Activate(); }
+            };
+            var primary=ButtonAt(installed ? "Save settings" : "Install Aurelia",584,568,184,true);
+            primary.Click+=delegate {
+                if(!installed) {Install();return;}
+                try { Look.Save();Close(); }
+                catch(Exception ex) { MessageBox.Show(ex.Message,"Unable to save settings"); }
+            };
+        }
+        void Caption(string text,int x,int y,int width,int height,int pixels,Color color,
+                     ContentAlignment align=ContentAlignment.MiddleLeft) {
+            Controls.Add(new Label { Text=text, ForeColor=color,TextAlign=align, Bounds=Box(x,y,width,height),
+                Font=new Font("Segoe UI",D(pixels),FontStyle.Regular,GraphicsUnit.Pixel)});
+        }
+        Button ButtonAt(string name,int x,int y,int w,bool primary) {
+            var result=new Button {Text=name,Bounds=Box(x,y,w,43),FlatStyle=FlatStyle.Flat,Cursor=Cursors.Hand,
+                BackColor=primary?Gold:Ink, ForeColor=primary?Ink:Color.White,
+                Font=new Font("Segoe UI Semibold",D(16),FontStyle.Regular,GraphicsUnit.Pixel)};
+            result.FlatAppearance.BorderColor=primary?Gold:Color.FromArgb(87,102,128);
+            result.FlatAppearance.MouseOverBackColor=primary?Color.FromArgb(255,226,184):Color.FromArgb(31,40,60);
+            Controls.Add(result);
+            return result;
+        }
+        void Install() {
+            try {
+                string dir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Aurelia");
+                string target=Path.Combine(dir,"Aurelia.scr");
+                Directory.CreateDirectory(dir);
+                if(!File.Exists(target)) File.Copy(Application.ExecutablePath,target,false);
+                else if(!SameFile(Application.ExecutablePath,target)) {
+                    MessageBox.Show("A different file already exists at "+target+". Move it before installing.","Aurelia");
+                    return;
+                }
+                Look.Save();
+                Process.Start(new ProcessStartInfo(target) {UseShellExecute=true,Verb="install"});
+                Close();
+            } catch(Exception ex) { MessageBox.Show(ex.Message,"Aurelia could not install"); }
+        }
+        static bool SameFile(string a,string b) {
+            if(new FileInfo(a).Length!=new FileInfo(b).Length) return false;
+            byte[] left=File.ReadAllBytes(a),right=File.ReadAllBytes(b);
+            for(int i=0;i<left.Length;i++) if(left[i]!=right[i]) return false;
+            return true;
+        }
+    }
+}
