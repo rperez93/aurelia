@@ -52,7 +52,7 @@ namespace Aurelia {
             // A different unit reinterprets the displayed number. Don't silently truncate.
             decimal max=limit/Units[n];
             if(value>max) {
-                MessageBox.Show(FindForm(),"Enter "+max+" or less before switching to "+Labels[n]+".","Timer range");
+                Prompt.Notify(FindForm(),"Enter "+max+" or less before switching to "+Labels[n]+".","Timer range");
                 return;
             }
             setting=true;

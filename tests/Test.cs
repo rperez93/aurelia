@@ -86,12 +86,47 @@ namespace Aurelia {
             }
         }
 
+        static void CheckFrame(AppDialog dialog) {
+            Check(dialog.ShowIcon && dialog.Icon==AppDialog.AppIcon && dialog.Icon!=null);
+            Check(dialog.Padding.All>=2);
+            using(var bitmap=new Bitmap(dialog.Width,dialog.Height)) {
+                dialog.DrawToBitmap(bitmap,new Rectangle(Point.Empty,bitmap.Size));
+                if(dialog.FormBorderStyle==FormBorderStyle.None) {
+                    int w=dialog.Width-1,h=dialog.Height-1;
+                    foreach(Point p in new[]{new Point(0,0),new Point(w,0),new Point(0,h),new Point(w,h)})
+                        Check(bitmap.GetPixel(p.X,p.Y).ToArgb()==AppDialog.Edge.ToArgb());
+                    Check(bitmap.GetPixel(w/2,h/2).ToArgb()!=AppDialog.Edge.ToArgb());
+                }
+            }
+            foreach(Control item in dialog.Controls)
+                if(item is WindowButton) Check(item.Top>=dialog.Padding.Top && item.Right<=dialog.ClientSize.Width-dialog.Padding.Right);
+        }
+        static void CheckPrompts() {
+            using(var ask=new Prompt("Restore the original settings?","Aurelia",true,false)) {
+                CheckFrame(ask);
+                Check(ask.AcceptButton.DialogResult==DialogResult.No && ask.CancelButton.DialogResult==DialogResult.No);
+            }
+            using(var info=new Prompt(new string('x',2048),"Aurelia setup",false,true)) {
+                CheckFrame(info);
+                Check(info.AcceptButton.DialogResult==DialogResult.OK);
+            }
+            foreach(bool logon in new[]{false,true}) using(var settings=new WindowsDialog(logon)) CheckFrame(settings);
+            Console.WriteLine("Dialog icon, border, close button clearance and safe confirmation defaults passed");
+        }
         static void CheckUpdates() {
             var current=new Version(1,1,0,0);
             string json="{\"tag_name\":\"v1.3.0\",\"body\":\"Fallback\",\"assets\":[{\"name\":\"AureliaSetup.exe\","+
                 "\"size\":3,\"digest\":\"sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\"}]}";
             var release=Release.Parse(Encoding.UTF8.GetBytes(json));
             Check(release.Available && release.Notes=="Fallback" && release.Version>current);
+            using(var dialog=release.ChangesDialog()) {
+                CheckFrame(dialog);
+                dialog.Size=dialog.MinimumSize;
+                dialog.PerformLayout();
+                foreach(Control item in dialog.Controls) Check(dialog.DisplayRectangle.Contains(item.Bounds));
+                CheckFrame(dialog);
+                Check(dialog.FormBorderStyle==FormBorderStyle.Sizable && dialog.CancelButton.DialogResult==DialogResult.Cancel);
+            }
             release.Verify(Encoding.UTF8.GetBytes("abc"));
             try {release.Verify(Encoding.UTF8.GetBytes("abd"));Check(false);} catch(InvalidDataException) {}
             foreach(string bad in new[]{"v1.3.0-beta","v1.3.0/../bad"}) {
@@ -153,6 +188,7 @@ namespace Aurelia {
             var texture=shared.Texture(1,out width,out height);
             Check(ReferenceEquals(texture,shared.Texture(1,out width,out height)));
             Check(!ReferenceEquals(texture,shared.Texture(1,out width,out height)));
+            CheckPrompts();
             CheckUpdates();
             CheckHaze();
             CheckFlow(false);
@@ -202,7 +238,7 @@ namespace Aurelia {
                 foreach(var item in physical) Console.WriteLine(item.Key+" "+item.Value);
             }
             foreach(bool installed in new[]{false,true}) using(var form=new Welcome(installed)) {
-                Check(form.FormBorderStyle==FormBorderStyle.None);
+                Check(form.FormBorderStyle==FormBorderStyle.None && form.Icon==AppDialog.AppIcon);
                 int buttons=0;
                 bool updates=false,launch=false,slider=false,settings=false;
                 foreach(Control c in form.Controls) {

@@ -8,11 +8,10 @@ using System.Security.Principal;
 using System.Windows.Forms;
 
 namespace Aurelia {
-    sealed class WindowsDialog : Form {
+    sealed class WindowsDialog : AppDialog {
         static readonly Color Ink=AureliaButton.Ink, Gold=AureliaButton.Gold,
             Muted=Color.FromArgb(183,197,220), Field=Color.FromArgb(30,41,62),
             Divider=Color.FromArgb(53,68,92), Ready=Color.FromArgb(134,223,197);
-        readonly float scale;
         readonly bool experimental;
         SaverSettings saver;
         LockDisplay power;
@@ -22,11 +21,6 @@ namespace Aurelia {
         Label status,acHint,dcHint;
         AureliaButton restorePower,restoreSaver,apply;
         bool loading;
-        int D(int value) {return (int)Math.Round(value*scale);}
-        Rectangle Box(int x,int y,int w,int h) {return new Rectangle(D(x),D(y),D(w),D(h));}
-        Font Face(int px,bool strong=false) {
-            return new Font(strong?"Segoe UI Semibold":"Segoe UI",D(px),FontStyle.Regular,GraphicsUnit.Pixel);
-        }
         Label Caption(string text,int x,int y,int w,int h,int size,Color color) {
             var label=new Label {Text=text,ForeColor=color,Font=Face(size,size>=18),UseMnemonic=false,
                 Bounds=Box(x,y,w,h),TextAlign=ContentAlignment.MiddleLeft,AutoEllipsis=true};
@@ -59,26 +53,11 @@ namespace Aurelia {
             field.Edited+=Edited;
             return field;
         }
-        public WindowsDialog(bool logon) {
+        public WindowsDialog(bool logon)
+            : base(logon?"Legacy sign-in":"Screensaver & power",704,logon?402:620,logon) {
             experimental=logon;
             int height=logon?402:620;
-            using(var g=Graphics.FromHwnd(IntPtr.Zero)) {
-                var area=Screen.FromPoint(Cursor.Position).WorkingArea;
-                scale=Math.Min(g.DpiX/96f,Math.Min((area.Width-32)/704f,(area.Height-40)/height));
-            }
-            AutoScaleMode=AutoScaleMode.None;
-            ClientSize=Box(0,0,704,height).Size;
-            FormBorderStyle=FormBorderStyle.None;
-            BackColor=Ink;
-            StartPosition=logon?FormStartPosition.CenterScreen:FormStartPosition.CenterParent;
-            Text=logon?"Legacy sign-in":"Screensaver & power";
-            MouseDown+=Welcome.DragWindow;
-            var close=new WindowButton(true) {Bounds=Box(658,0,46,36)};
-            close.Click+=delegate {Close();};
-            Controls.Add(close);
-            CancelButton=close;
-            Caption(Text,32,17,470,42,26,Color.White);
-            Caption(logon?"ADMINISTRATOR":"AURELIA",486,21,149,34,13,Gold).TextAlign=ContentAlignment.MiddleRight;
+            if(logon) Caption("ADMINISTRATOR",486,21,149,34,13,Gold).TextAlign=ContentAlignment.MiddleRight;
             Caption(logon?"Experimental settings for the system account before anyone signs in."
                 :"Windows uses the same idle wait on your desktop and while locked.",32,58,640,30,16,Muted);
             Rule(101);
@@ -241,8 +220,8 @@ namespace Aurelia {
             var choice=(Choice)list.SelectedItem;
             if(choice.Path==null) {
                 if(desktop[2]!="1" || string.IsNullOrEmpty(desktop[0])) return desktop;
-                if(MessageBox.Show(this,"Disable the screensaver? This can prevent automatic locking through the screensaver.",
-                    Text,MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)
+                if(!Prompt.Confirm(this,"Disable the screensaver? This can prevent automatic locking through the screensaver.",
+                    Text))
                     return null;
                 return new string[]{null,desktop[1],"0"};
             }
@@ -272,8 +251,8 @@ namespace Aurelia {
         }
         void Restore(bool display) {
             string section=display?"locked display timers":experimental?"legacy system saver":"idle screensaver and wait";
-            if(MessageBox.Show(this,"Restore the original "+section+"? Later changes to those fields will be replaced.",
-                Text,MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes) return;
+            if(!Prompt.Confirm(this,"Restore the original "+section+"? Later changes to those fields will be replaced.",
+                Text)) return;
             try {
                 loading=true;
                 if(display) {
@@ -295,7 +274,7 @@ namespace Aurelia {
             finally {loading=false;}
         }
         void Failure(Exception ex) {
-            MessageBox.Show(this,ex.Message,Text,MessageBoxButtons.OK,MessageBoxIcon.Warning);
+            Prompt.Notify(this,ex.Message,Text);
             try {
                 restoreSaver.Enabled=saver.HasBackup;
                 if(power!=null) restorePower.Enabled=power.HasBackup;
@@ -306,7 +285,7 @@ namespace Aurelia {
                 return new WindowsPrincipal(user).IsInRole(WindowsBuiltInRole.Administrator);}
         }
         async void OpenLogon(object sender,EventArgs args) {
-            if(MessageBox.Show(this,"These experimental settings affect the system account before anyone signs in. Windows may ignore them.\n\nAurelia uses the normal idle wait while locked. Open legacy settings as administrator?",Text,MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes) return;
+            if(!Prompt.Confirm(this,"These experimental settings affect the system account before anyone signs in. Windows may ignore them.\n\nAurelia uses the normal idle wait while locked. Open legacy settings as administrator?",Text)) return;
             var button=(Button)sender;
             button.Enabled=false;
             try {
@@ -319,8 +298,8 @@ namespace Aurelia {
                     if(!IsDisposed && child.ExitCode!=0) throw new IOException("Unable to open administrator settings.");
                 }
             } catch(Win32Exception ex) {
-                if(ex.NativeErrorCode!=1223) MessageBox.Show(this,ex.Message,Text);
-            } catch(Exception ex) {MessageBox.Show(this,ex.Message,Text);}
+                if(ex.NativeErrorCode!=1223) Prompt.Notify(this,ex.Message,Text);
+            } catch(Exception ex) {Prompt.Notify(this,ex.Message,Text);}
             finally {if(!IsDisposed) button.Enabled=true;}
         }
     }
