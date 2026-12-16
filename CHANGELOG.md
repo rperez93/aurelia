@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.1
+
+- Reuse particle motion samples between frames and across displays. Share generated textures during startup.
+- Refresh the display layout on Windows notifications and remove the extra polling timer. Lock and unlock events never start the screensaver.
+- Add an Aurelia icon to setup, settings and the screensaver.
+- Measure first-frame time and frame submission latency in the local benchmark.
+
 ## 1.3.0
 
 - Set **Haze** from 0% to 200%. Keep the original look at 100% or turn off the light beam while preserving particle glow.

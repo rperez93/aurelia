@@ -14,7 +14,7 @@ namespace Aurelia {
             var sky=Displays.Panorama(new[]{first,second});
             var desktop=Rectangle.Union(first,second);
             Check(sky.Desktop==desktop);
-            foreach(double time in new[]{0.0,8.25}) {
+            foreach(double time in new[]{0.0,.061,.187,8.25,2.018}) {
                 using(var whole=Export.Frame(desktop.Size,time,sky,desktop.Location)) {
                     foreach(var monitor in new[]{first,second}) {
                         using(var part=Export.Frame(monitor.Size,time,sky,monitor.Location)) {
@@ -134,6 +134,20 @@ namespace Aurelia {
             Program.SetProcessDpiAwarenessContext(new IntPtr(-4));
             if(args.Length>0 && args[0]=="bench") {Bench.Run();return;}
             if(args.Length>0 && args[0]=="github") {CheckGitHub();return;}
+            var changes=new DisplayChanges();
+            Check(!changes.Due(0));
+            changes.Notify();
+            changes.Notify();
+            Check(changes.Due(5) && !changes.Due(6));
+            Check(!changes.Due(754) && changes.Due(755) && !changes.Due(9999));
+            changes.Notify();
+            Check(changes.Due(int.MaxValue) && !changes.Due(int.MinValue) && changes.Due(int.MinValue+750));
+            using(var icon=Icon.ExtractAssociatedIcon(Path.GetFullPath("AureliaSetup.exe"))) Check(icon!=null);
+            var shared=Displays.Panorama(new[]{new Rectangle(0,0,200,160),new Rectangle(200,0,200,160)});
+            int width,height;
+            var texture=shared.Texture(1,out width,out height);
+            Check(ReferenceEquals(texture,shared.Texture(1,out width,out height)));
+            Check(!ReferenceEquals(texture,shared.Texture(1,out width,out height)));
             CheckUpdates();
             CheckHaze();
             CheckFlow(false);
@@ -145,7 +159,7 @@ namespace Aurelia {
             CheckPanorama(new Rectangle(-264,0,264,160),new Rectangle(0,34,240,160));
             CheckBlack("3FEBB55");
             CheckPanorama(new Rectangle(30,-204,150,204),new Rectangle(0,0,228,150));
-            Console.WriteLine("Horizontal and vertical panorama crops matched at both times");
+            Console.WriteLine("Horizontal and vertical panorama crops matched at samples, between samples and after time jumps");
             Look.Load("1FEBB55");
             Check(!Look.Black);
             Check(Look.Bokeh && Look.Value=="1FEBB55");

@@ -10,7 +10,7 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("Aurelia")]
 [assembly: AssemblyDescription("Midnight gold particle screensaver")]
 [assembly: AssemblyProduct("Aurelia")]
-[assembly: AssemblyVersion("1.3.0.0")]
+[assembly: AssemblyVersion("1.3.1.0")]
 
 namespace Aurelia {
     static class Program {
@@ -47,27 +47,44 @@ namespace Aurelia {
         }
 
         static void Fullscreen() {
-            using(var screens=new Displays(true))
-            using(var check=new Timer {Interval=50}) {
+            using(var screens=new Displays(true)) {
                 if(!screens.Refresh(Displays.Read())) return;
                 Point start=Cursor.Position;
-                int ticks=0,sessionChanged=0;
+                var changes=new DisplayChanges();
+                int sessionChanged=0;
                 SessionSwitchEventHandler onSwitch=delegate {
                     System.Threading.Interlocked.Exchange(ref sessionChanged,1);
                 };
-                check.Tick+=delegate {
-                    if(System.Threading.Volatile.Read(ref sessionChanged)!=0) {Application.ExitThread();return;}
-                    Point p=Cursor.Position;
-                    bool moved=Math.Abs(p.X-start.X)>4 || Math.Abs(p.Y-start.Y)>4;
-                    if(++ticks%15==0 || moved) {
-                        if(screens.Refresh(Displays.Read())) start=Cursor.Position;
-                        else if(moved) Application.ExitThread();
+                EventHandler onDisplay=delegate {changes.Notify();};
+                PowerModeChangedEventHandler onPower=delegate {
+                    changes.Notify();
+                };
+                screens.ShouldExit=delegate {
+                    if(System.Threading.Volatile.Read(ref sessionChanged)!=0) return true;
+                    bool moved=false;
+                    if(screens.PointerMoved) {
+                        screens.PointerMoved=false;
+                        Point p=Cursor.Position;
+                        moved=Math.Abs(p.X-start.X)>4 || Math.Abs(p.Y-start.Y)>4;
                     }
+                    if(changes.Due(Environment.TickCount) || moved) {
+                        var layout=Displays.Read();
+                        if(screens.Refresh(layout)) start=Cursor.Position;
+                        else if(moved && layout.Count!=0) return true;
+                    }
+                    return false;
                 };
                 SystemEvents.SessionSwitch+=onSwitch;
+                SystemEvents.DisplaySettingsChanged+=onDisplay;
+                SystemEvents.PowerModeChanged+=onPower;
                 Cursor.Hide();
-                try {check.Start(); Application.Run();}
-                finally {check.Stop(); Cursor.Show(); SystemEvents.SessionSwitch-=onSwitch;}
+                try {Application.Run();}
+                finally {
+                    Cursor.Show();
+                    SystemEvents.PowerModeChanged-=onPower;
+                    SystemEvents.DisplaySettingsChanged-=onDisplay;
+                    SystemEvents.SessionSwitch-=onSwitch;
+                }
             }
         }
 
@@ -140,7 +157,7 @@ namespace Aurelia {
             KeyDown+=delegate(object sender,KeyEventArgs e) { if(e.KeyCode==Keys.Escape) Close(); };
             MaximizeBox=false;
             StartPosition=FormStartPosition.CenterScreen;
-            ShowIcon=false;
+            Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
             var picture=Box(0,0,800,338);
             scene=new Scene() {Bounds=picture};
             scene.MouseDown+=DragWindow;
@@ -153,7 +170,11 @@ namespace Aurelia {
             Controls.Add(close);
             minimize.BringToFront();
             close.BringToFront();
-            Caption("Aurelia",30,351,300,48,32,Color.White);
+            var logo=new PictureBox {Bounds=Box(32,354,42,42),Image=Icon.ToBitmap(),
+                SizeMode=PictureBoxSizeMode.Zoom,AccessibleName="Aurelia"};
+            logo.Disposed+=delegate {logo.Image.Dispose();};
+            Controls.Add(logo);
+            Caption("Aurelia",82,351,300,48,32,Color.White);
             Caption("PARTICLE SCREENSAVER   ·   v"+Release.Current.ToString(3),460,363,308,28,13,Gold,ContentAlignment.MiddleRight);
             Caption("Motion",32,414,95,40,16,Color.White);
             stream=ButtonAt("Light stream",135,413,155,false);

@@ -1,3 +1,5 @@
+<img src="assets/aurelia.svg" width="88" height="88" alt="Aurelia star and gold A" align="right">
+
 # Aurelia · PS5-inspired particle screensaver for Windows
 
 [![Windows build and tests](https://github.com/rperez93/aurelia/actions/workflows/windows.yml/badge.svg)](https://github.com/rperez93/aurelia/actions/workflows/windows.yml)
@@ -60,7 +62,7 @@ Arrange the screens in **Settings → System → Display** to match your desk. T
 
 Aurelia requests hardware Direct2D on each monitor and falls back to software rendering if hardware acceleration is unavailable. Windows chooses the graphics adapter. The renderer positions particles at fractional pixel coordinates, samples soft textures with linear filtering and draws directly at each display's physical resolution.
 
-Displays share a Direct2D factory. Cached particle textures and a small static background keep per-frame allocations low. The animation uses elapsed time and reduces its refresh rate on battery power. It responds to docking, rotation, resizing and monitor removal while running. Mirrored displays show the same view.
+Displays share a Direct2D factory. Aurelia generates the light textures once for the panorama and releases the temporary pixels after uploading them to each display. It samples the particle motion eight times per second and interpolates positions and brightness at each frame. This keeps the animation smooth without storing full frames. The animation uses elapsed time and reduces its refresh rate on battery power. Windows notifications trigger a layout refresh after docking, rotation, resizing or monitor removal. No separate monitoring process runs while the screensaver is closed. Mirrored displays show the same view.
 
 ## Build and test
 
@@ -71,7 +73,7 @@ Build.cmd test
 AureliaSetup.exe
 ```
 
-`Build.cmd` builds just the setup executable. The test command also exercises changelog filtering, installer checksums, haze levels, horizontal and vertical panorama seams, display changes, color settings, true black pixels and localized lighting, both Direct2D target types where available and the Windows preview host. It exports three PNG previews in the repository root. Run `Test.exe bench` to measure frame submission rate, process CPU and memory on hidden targets sized for the current displays. These figures exclude the cost of visible desktop composition. The optional `Test.exe github` integration test fetches the live changelog and verifies a temporary download without running it.
+`Build.cmd` builds just the setup executable. The test command also exercises changelog filtering, installer checksums, haze levels, horizontal and vertical panorama seams, display changes, color settings, true black pixels and localized lighting, both Direct2D target types where available and the Windows preview host. It exports three PNG previews in the repository root. Run `Test.exe bench` to measure time to the first frame, frame submission times, process CPU and memory using the saved preset on hidden targets sized for the current displays. These figures exclude the cost of visible desktop composition. The optional `Test.exe github` integration test fetches the live changelog and verifies a temporary download without running it.
 
 | Windows command | Behavior |
 | --- | --- |
@@ -80,8 +82,10 @@ AureliaSetup.exe
 | `Aurelia.scr /c` | Configure appearance |
 | `Aurelia.scr /p HWND` | Render inside the Windows preview host |
 
+The setup and screensaver use the [Aurelia vector icon](assets/aurelia.svg). The build embeds the [Windows icon](assets/aurelia.ico) at ten sizes from 16 to 256 pixels.
+
 ## Contributing and support
 
-Please run the Windows tests before submitting a pull request. For rendering issues, include your GPU, Windows version, monitor resolutions and scaling settings.
+Please run the Windows tests before submitting a pull request. See the [WinGet packaging plan](docs/winget.md) for the remaining installer and validation work. For rendering issues, include your GPU, Windows version, monitor resolutions and scaling settings.
 
 Aurelia is distributed under the [MIT license](LICENSE). [Sponsor Rafael Pérez on GitHub](https://github.com/sponsors/rperez93) to support development.
