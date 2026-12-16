@@ -13,17 +13,5 @@ namespace Aurelia {
             } catch(BadImageFormatException) {} catch(IOException) {} catch(UnauthorizedAccessException) {}
             return null;
         }
-
-        public static void Upgrade(string source,string target,Version expected) {
-            if(expected==null || OlderVersion(target)!=expected)
-                throw new IOException("The installed screensaver has changed. Reopen setup.");
-            string id=Guid.NewGuid().ToString("N");
-            string temp=target+"."+id+".tmp";
-            string backup=Path.Combine(Path.GetDirectoryName(target),"Aurelia-"+expected.ToString(3)+"-"+id+".scr.bak");
-            try {
-                File.Copy(source,temp,false);
-                File.Replace(temp,target,backup);
-            } finally {if(File.Exists(temp)) File.Delete(temp);}
-        }
     }
 }

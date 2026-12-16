@@ -2,7 +2,7 @@
 setlocal
 cd /d "%~dp0"
 set "CSC=%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
-set "FLAGS=/nologo /optimize+ /platform:x64 /r:System.Net.Http.dll /r:System.Runtime.Serialization.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /codepage:65001"
+set "FLAGS=/nologo /optimize+ /platform:x64 /r:Microsoft.CSharp.dll /r:System.Net.Http.dll /r:System.Runtime.Serialization.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /codepage:65001"
 "%CSC%" %FLAGS% /win32manifest:src\asInvoker.manifest /win32icon:assets\aurelia.ico /target:winexe /out:AureliaSetup.exe src\*.cs
 if errorlevel 1 exit /b 1
 echo Built AureliaSetup.exe

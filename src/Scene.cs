@@ -15,12 +15,27 @@ namespace Aurelia {
         Sky sky;
         Direct2D canvas;
         int failures;
+        bool waiting,preparing;
+        async void PreparePreview() {
+            preparing=true;
+            var model=sky;
+            try {
+                await System.Threading.Tasks.Task.Run((Action)model.PreparePreview);
+            } catch(Exception) {
+                // Fall back to normal texture generation on the next paint.
+            }
+            if(IsDisposed) return;
+            waiting=preparing=false;
+            if(Visible) Invalidate();
+            timer.Start();
+        }
 
         public Scene(bool small=false) : this(new Sky(0),Point.Empty) {
             miniature=small;
             timer=new Timer {Interval=40};
             timer.Tick+=delegate { if(Visible) Invalidate(); };
-            timer.Start();
+            waiting=!small;
+            if(!waiting) timer.Start();
         }
         public Scene(Sky model,Point position) {
             SetStyle(ControlStyles.Opaque|ControlStyles.AllPaintingInWmPaint|ControlStyles.UserPaint|
@@ -39,6 +54,13 @@ namespace Aurelia {
         }
         protected override void OnPaint(PaintEventArgs e) {
             if(ClientSize.Width<1 || ClientSize.Height<1) return;
+            if(waiting) {
+                e.Graphics.Clear(Color.FromArgb(6,12,25));
+                TextRenderer.DrawText(e.Graphics,"Preparing preview…",Font,ClientRectangle,
+                    Color.FromArgb(249,210,154),TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter);
+                if(!preparing) PreparePreview();
+                return;
+            }
             try {
                 if(canvas!=null && canvas.Size!=ClientSize) Release();
                 if(canvas==null) {

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.0
+
+- Install or remove Aurelia silently with the same setup executable. Find it in Start and Installed apps. Choose **Enable** to select it after silent setup.
+- Display settings controls while preparing the animated preview in the background.
+- Let Windows manage locking on its own secure screensaver desktop. Win+L continues to show the normal Windows lock screen.
+- Prepare automatic WinGet submissions for stable releases.
+
 ## 1.3.1
 
 - Reuse particle motion samples between frames and across displays. Share generated textures during startup.

@@ -10,3 +10,6 @@ obj/
 /*.mp4
 /*.zip
 Thumbs.db
+
+/out/
+__pycache__/
