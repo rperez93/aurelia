@@ -27,7 +27,7 @@ Run these PowerShell commands from the project root after building. The version 
 python -B packaging/test_submit.py
 ```
 
-The Windows CI job runs unattended setup, upgrade, repair, downgrade rejection, settings preservation and removal on a fresh GitHub-hosted runner. It tests WinGet with a loopback URL for the unpublished installer. Only the disposable machine enables local manifests.
+The Windows CI job runs unattended setup, upgrade, repair, downgrade rejection, settings preservation and removal on a fresh GitHub-hosted runner. It checks WinGet download and checksum verification using a loopback URL. It runs the original local build with the manifest's silent switch, then tests WinGet detection and removal. A fresh unsigned download may show an interactive Windows reputation prompt. Test a full install from the catalog after acceptance. Only the disposable machine enables local manifests.
 
 ## After Microsoft indexes the package
 

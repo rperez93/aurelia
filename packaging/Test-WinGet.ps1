@@ -23,21 +23,21 @@ try {
     $installer = Join-Path $local 'rperez93.Aurelia.installer.yaml'
     (Get-Content $installer -Raw) -replace 'https://github.com/.+/AureliaSetup.exe','http://127.0.0.1:8950/AureliaSetup.exe' | Set-Content $installer -Encoding utf8
     Start-Sleep -Seconds 1
-    $log = Join-Path $env:RUNNER_TEMP 'winget-output.txt'
-    $p = Start-Process winget.exe -ArgumentList "install --manifest `"$local`" --silent --disable-interactivity --accept-source-agreements --accept-package-agreements --verbose-logs" -PassThru -NoNewWindow -RedirectStandardOutput $log
-    if (!$p.WaitForExit(30000)) {
-        Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'Aurelia|winget|smartscreen' -or $_.ParentProcessId -eq $p.Id } |
-            Select-Object Name,ProcessId,ParentProcessId,CommandLine | Format-List
-        Get-Process | Where-Object MainWindowTitle | Select-Object Name,MainWindowTitle | Format-Table
-        $logs = Join-Path $env:LOCALAPPDATA 'Packages/Microsoft.DesktopAppInstaller_8wekyb3d8bbwe/LocalState/DiagOutputDir'
-        Get-ChildItem $logs -File | Sort-Object LastWriteTime -Descending | Select-Object -First 1 |
-            ForEach-Object { Get-Content $_.FullName -Tail 20 }
-        throw 'WinGet did not finish within 30 seconds.'
+    # A new unsigned download can require an interactive Windows reputation prompt.
+    # Validate the transfer separately. Only execute the original runner build.
+    $downloads = Join-Path $env:RUNNER_TEMP 'winget-download'
+    winget download --manifest $local --download-directory $downloads --disable-interactivity --accept-source-agreements --accept-package-agreements
+    if ($LASTEXITCODE) { throw 'WinGet download failed' }
+    $binary = @(Get-ChildItem $downloads -Filter '*.exe' -Recurse)
+    if ($binary.Count -ne 1 -or (Get-FileHash $binary[0].FullName).Hash -ne (Get-FileHash $exe).Hash) {
+        throw 'WinGet returned unexpected bytes'
     }
-    Get-Content $log -Tail 12
-    if ($p.ExitCode -or !(Test-Path $launcher)) { throw 'WinGet install failed' }
+    $silent = (Select-String -Path $installer -Pattern '^  Silent: (.+)$').Matches[0].Groups[1].Value
+    if ($silent -cne '/silent') { throw 'Unexpected installer switch.' }
+    $p = Start-Process $exe -ArgumentList $silent -PassThru
+    if (!$p.WaitForExit(20000) -or $p.ExitCode -or !(Test-Path $launcher)) { throw 'Native silent setup failed' }
     winget list --name Aurelia --exact --disable-interactivity --accept-source-agreements
     if ($LASTEXITCODE) { throw 'WinGet detection failed' }
-    winget uninstall --name Aurelia --exact --silent --disable-interactivity
+    winget uninstall --name Aurelia --exact --silent --disable-interactivity --accept-source-agreements
     if ($LASTEXITCODE -or (Test-Path $key) -or (Test-Path $target)) { throw 'WinGet uninstall failed' }
 } finally { if (!$server.HasExited) { $server.Kill() } }
