@@ -1,6 +1,6 @@
 # WinGet release guide
 
-Aurelia uses one installer for GitHub and WinGet. The package identifier is `rperez93.Aurelia`. Availability in the community catalog depends on [Microsoft's validation and review](https://learn.microsoft.com/en-us/windows/package-manager/package/repository). The first submission happens on the next stable release with the workflow.
+Aurelia uses one installer for GitHub and WinGet. The package identifier is `rperez93.Aurelia`. Availability in the community catalog depends on [Microsoft's validation and review](https://learn.microsoft.com/en-us/windows/package-manager/package/repository). The [first submission](https://github.com/microsoft/winget-pkgs/pull/507738) covers version 1.4.0.
 
 ## Maintainer setup
 
@@ -15,7 +15,7 @@ Aurelia uses one installer for GitHub and WinGet. The package identifier is `rpe
 3. Check **Actions → WinGet**. The workflow checks the stable release and GitHub asset digest, verifies the actual x64 installer and version, generates the three manifests and runs `winget validate`. It uses the released bytes rather than rebuilding for submission.
 4. The submission job creates the user's fork if necessary. It commits only the new version directory to a dedicated branch and opens a PR against `microsoft/winget-pkgs`. Follow the PR link in the job log for Microsoft's checks. The workflow does not merge the PR.
 
-Draft and prerelease publications are skipped. The workflow refuses versions before 1.4.0. To retry after a missing asset or expired token, run **WinGet** on main with the published tag. Leave submission unchecked to inspect the artifact, then check it to submit. Reruns recognize an existing version or an open PR from the same branch. A mismatched branch fails safely. Keep published binaries unchanged and use a new version for corrections.
+Draft and prerelease publications are skipped. The workflow refuses versions before 1.4.0. To retry after a missing asset or expired token, run **WinGet** on main with the published tag. Leave submission unchecked to inspect the artifact, then check it to submit. Reruns check the package ID, version, installer URL and SHA-256 digest on an existing version or an open PR from the same branch. These public checks can confirm a manual submission without a publishing token. New submissions still require the secret. A mismatched branch fails safely. Keep published binaries unchanged and use a new version for corrections.
 
 ## Local validation
 
