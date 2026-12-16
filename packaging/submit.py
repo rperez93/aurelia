@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import re
+import sys
 import time
 from urllib.error import HTTPError
 from urllib.parse import urlencode
@@ -27,12 +28,11 @@ def api(path, payload=None, missing=False):
         raise RuntimeError(f"GitHub HTTP {exc.code} for {path}") from None
 
 
-def submit(tag, root, request=api):
+def read_manifests(tag, root):
     if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", tag):
         raise ValueError("Expected stable vX.Y.Z")
     version = tag[1:]
     folder = f"manifests/r/{OWNER}/Aurelia/{version}"
-    branch = f"aurelia-{version}"
     files = {}
     for suffix in ("", ".installer", ".locale.en-US"):
         name = PACKAGE + suffix + ".yaml"
@@ -40,6 +40,12 @@ def submit(tag, root, request=api):
         if f"\nPackageIdentifier: {PACKAGE}\nPackageVersion: {version}\n" not in body:
             raise ValueError("Unexpected manifest identity")
         files[f"{folder}/{name}"] = body
+    return version, folder, files
+
+
+def submit(tag, root, request=api):
+    version, folder, files = read_manifests(tag, root)
+    branch = f"aurelia-{version}"
     upstream = "repos/" + UPSTREAM
     fork = "repos/" + FORK
     if request("user")["login"].lower() != OWNER:
@@ -86,6 +92,10 @@ def submit(tag, root, request=api):
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] == ["--check"]:
+        version, folder, files = read_manifests(os.environ["TAG"], Path("validated"))
+        print(f"Verified {len(files)} files for {folder}")
+        sys.exit(0)
     if not os.getenv("WINGET_TOKEN"):
         raise SystemExit("Set the WINGET_TOKEN Actions secret and rerun this job.")
     print(submit(os.environ["TAG"], Path("validated")))
