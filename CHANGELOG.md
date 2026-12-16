@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.5.1
+
+- Set the screensaver wait and both locked display timers together in **Windows settings**. Choose seconds, minutes or hours. Windows uses the same saver wait on the desktop and while locked.
+- See when a display would turn off too soon. **Use preset** stages a 20-second saver wait, one hour plugged in and five minutes on battery. Click **Apply** to save.
+- Edit power timers without an administrator prompt on unrestricted plans. Restore saver and timer settings separately. Legacy sign-in remains optional.
+- Improve button contrast and keyboard focus in settings, setup and the updater.
+
 ## 1.5.0
 
 - Set separate plugged-in and battery display timers after Win+L for the active power plan.

@@ -10,7 +10,7 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("Aurelia")]
 [assembly: AssemblyDescription("Midnight gold particle screensaver")]
 [assembly: AssemblyProduct("Aurelia")]
-[assembly: AssemblyVersion("1.5.0.0")]
+[assembly: AssemblyVersion("1.5.1.0")]
 
 namespace Aurelia {
     static class Program {
@@ -153,14 +153,12 @@ namespace Aurelia {
         static Color Ink=Color.FromArgb(10,15,28);
         static Color Gold=Color.FromArgb(249,210,154);
         readonly Button[] swatches=new Button[5];
-        Button stream, focus, custom;
+        AureliaButton stream, focus, custom;
         Scene scene;
         Label tintName;
         void SelectLook(bool recreate=true) {
-            stream.BackColor=Look.Bokeh ? Ink:Gold;
-            stream.ForeColor=Look.Bokeh ? Color.White:Ink;
-            focus.BackColor=Look.Bokeh ? Gold:Ink;
-            focus.ForeColor=Look.Bokeh ? Ink:Color.White;
+            stream.Highlight(!Look.Bokeh);
+            focus.Highlight(Look.Bokeh);
             string name="#"+Look.Value.Substring(1,6);
             for(int i=0;i<swatches.Length;i++) {
                 bool active=Look.Tint.ToArgb()==Look.Tints[i].ToArgb();
@@ -221,12 +219,11 @@ namespace Aurelia {
             Caption("Color",32,469,90,40,16,Color.White);
             for(int i=0;i<swatches.Length;i++) {
                 int k=i;
-                Button tile=ButtonAt("",135+55*i,468,43,false);
+                var tile=ButtonAt("",135+55*i,468,43,false);
                 tile.BackColor=Look.Tints[i];
                 tile.ForeColor=Ink;
                 tile.AccessibleName=Look.Names[i];
-                tile.FlatAppearance.BorderSize=0;
-                tile.FlatAppearance.MouseOverBackColor=ControlPaint.Light(Look.Tints[i]);
+                tile.Swatch=true;
                 tile.Click+=delegate {Look.Tint=Look.Tints[k]; SelectLook();};
                 swatches[i]=tile;
             }
@@ -260,7 +257,7 @@ namespace Aurelia {
             bool update=!installed && Setup.OlderVersion(Setup.Target)!=null;
             bool enable=installed && !Package.Selected;
             const string inactive="Preview without enabling. Enable Aurelia opens Windows Screen Saver Settings.";
-            const string enabledHint="Start now asks Windows to run Aurelia. Win+L shows the Windows lock screen.";
+            const string enabledHint="Use Windows settings to adjust the saver wait and display timers while locked.";
             var hint=Caption(enable ? inactive : installed ? enabledHint
                 : update ? "Update keeps your Windows wait time and sign-in settings. Your previous version is backed up."
                 : "Preview runs on all displays. Install selects Aurelia in Windows Screen Saver Settings.",
@@ -310,12 +307,9 @@ namespace Aurelia {
             Controls.Add(label);
             return label;
         }
-        Button ButtonAt(string name,int x,int y,int w,bool primary) {
-            var result=new Button {Text=name,Bounds=Box(x,y,w,43),FlatStyle=FlatStyle.Flat,Cursor=Cursors.Hand,
-                BackColor=primary?Gold:Ink, ForeColor=primary?Ink:Color.White,
+        AureliaButton ButtonAt(string name,int x,int y,int w,bool primary) {
+            var result=new AureliaButton(primary) {Text=name,Bounds=Box(x,y,w,43),
                 Font=new Font("Segoe UI Semibold",D(16),FontStyle.Regular,GraphicsUnit.Pixel)};
-            result.FlatAppearance.BorderColor=primary?Gold:Color.FromArgb(87,102,128);
-            result.FlatAppearance.MouseOverBackColor=primary?Color.FromArgb(255,226,184):Color.FromArgb(31,40,60);
             Controls.Add(result);
             return result;
         }

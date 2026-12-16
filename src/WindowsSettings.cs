@@ -52,52 +52,71 @@ namespace Aurelia {
             }
         }
         static string Encode(string value) {return value==null ? "-" : "+"+value;}
-        // Pass null as desired to restore. Keep the snapshot until read-back succeeds.
-        public void Change(string[] displayed,string[] desired) {
+        // Keep the lock and both original snapshots until the complete edit succeeds.
+        // Apply power first so a blocked plan cannot silently change the desktop saver.
+        public static void ApplyTogether(SettingsGroup power,string[] timers,string[] newTimers,
+                                         SettingsGroup saver,string[] desktop,string[] newDesktop) {
+            if(newTimers==null || newDesktop==null) throw new ArgumentNullException();
+            power.Change(timers,newTimers,delegate {
+                saver.ChangeCore(desktop,newDesktop,null);
+            });
+        }
+        public void Change(string[] displayed,string[] desired) {Change(displayed,desired,null);}
+        void Change(string[] displayed,string[] desired,Action next) {
             bool first;
             using(var guard=new Mutex(false,@"Local\Aurelia.WindowsSettings",out first)) {
                 if(!first) throw new IOException("Another settings change is in progress.");
-                var current=Read();
-                if(!current.SequenceEqual(displayed))
-                    throw new IOException("Windows settings changed. Reopen this panel and try again.");
-                string[] prior=Snapshot();
-                if(prior!=null && prior.Length!=current.Length)
-                    throw new InvalidDataException("Unexpected backup size.");
-                bool restore=desired==null;
-                var original=prior==null ? Enumerable.Repeat("*",current.Length).ToArray() : (string[])prior.Clone();
-                if(restore) {
-                    if(prior==null) throw new IOException("No original settings were found.");
-                    desired=(string[])current.Clone();
-                    for(int i=0;i<current.Length;i++)
-                        if(original[i]!="*") desired[i]=original[i]=="-" ? null : original[i].Substring(1);
-                }
-                Validate(current);
-                Validate(desired);
-                bool changed=!current.SequenceEqual(desired);
-                if(!restore) {
-                    if(!changed) return;
-                    for(int i=0;i<current.Length;i++)
-                        if(current[i]!=desired[i] && original[i]=="*")
-                            original[i]=Encode(current[i]);
-                    Save(original);
-                }
-                if(changed) {
-                    try {
-                        Write(current,desired);
-                        if(!Read().SequenceEqual(desired)) throw new IOException("Windows did not retain these settings.");
-                    } catch(Exception error) {
-                        try {
-                            Write(desired,current);
-                            if(!Read().SequenceEqual(current)) throw new IOException("Rollback could not be verified.");
-                            if(!restore) Save(prior);
-                        } catch(Exception rollback) {
-                            throw new IOException(error.Message+"\nRestore is still available. "+rollback.Message,error);
-                        }
-                        throw;
-                    }
-                }
-                if(restore) Save(null);
+                ChangeCore(displayed,desired,next);
             }
+        }
+        protected virtual void CheckChanges(string[] current,string[] desired) {}
+        // Pass null as desired to restore. Keep the snapshot until read-back succeeds.
+        void ChangeCore(string[] displayed,string[] desired,Action next) {
+            var current=Read();
+            if(!current.SequenceEqual(displayed))
+                throw new IOException("Windows settings changed. Reopen this panel and try again.");
+            string[] prior=Snapshot();
+            if(prior!=null && prior.Length!=current.Length)
+                throw new InvalidDataException("Unexpected backup size.");
+            bool restore=desired==null;
+            var original=prior==null ? Enumerable.Repeat("*",current.Length).ToArray() : (string[])prior.Clone();
+            if(restore) {
+                if(prior==null) throw new IOException("No original settings were found.");
+                desired=(string[])current.Clone();
+                for(int i=0;i<current.Length;i++)
+                    if(original[i]!="*") desired[i]=original[i]=="-" ? null : original[i].Substring(1);
+            }
+            if(!restore && current.SequenceEqual(desired)) {
+                if(next!=null) next();
+                return;
+            }
+            Validate(current);
+            Validate(desired);
+            bool changed=!current.SequenceEqual(desired);
+            if(changed) CheckChanges(current,desired);
+            if(!restore) {
+                for(int i=0;i<current.Length;i++)
+                    if(current[i]!=desired[i] && original[i]=="*")
+                        original[i]=Encode(current[i]);
+                Save(original);
+            }
+            if(changed) {
+                try {
+                    Write(current,desired);
+                    if(!Read().SequenceEqual(desired)) throw new IOException("Windows did not retain these settings.");
+                    if(next!=null) next();
+                } catch(Exception error) {
+                    try {
+                        Write(desired,current);
+                        if(!Read().SequenceEqual(current)) throw new IOException("Rollback could not be verified.");
+                        if(!restore) Save(prior);
+                    } catch(Exception rollback) {
+                        throw new IOException(error.Message+"\nRestore is still available. "+rollback.Message,error);
+                    }
+                    throw;
+                }
+            }
+            if(restore) Save(null);
         }
     }
 
@@ -112,6 +131,7 @@ namespace Aurelia {
         [DllImport("powrprof.dll")] static extern int PowerReadDCValueIndex(IntPtr root,ref Guid plan,ref Guid group,ref Guid setting,out uint value);
         [DllImport("powrprof.dll")] static extern int PowerWriteACValueIndex(IntPtr root,ref Guid plan,ref Guid group,ref Guid setting,uint value);
         [DllImport("powrprof.dll")] static extern int PowerWriteDCValueIndex(IntPtr root,ref Guid plan,ref Guid group,ref Guid setting,uint value);
+        [DllImport("powrprof.dll")] static extern int PowerSettingAccessCheck(int accessor,ref Guid setting);
         [DllImport("powrprof.dll")] static extern int PowerSetActiveScheme(IntPtr root,ref Guid plan);
         [DllImport("powrprof.dll")] static extern int PowerReadFriendlyName(IntPtr root,ref Guid plan,IntPtr group,IntPtr setting,byte[] buffer,ref uint length);
         static void Check(int error) {
@@ -143,6 +163,16 @@ namespace Aurelia {
         }
         protected override void Validate(string[] values) {
             foreach(string s in values) uint.Parse(s);
+        }
+        protected override void CheckChanges(string[] current,string[] desired) {
+            for(int i=0;i<2;i++) {
+                if(current[i]==desired[i]) continue;
+                // ACCESS_AC_POWER_SETTING_INDEX = 0, ACCESS_DC_POWER_SETTING_INDEX = 1.
+                int code=PowerSettingAccessCheck(i,ref onLock);
+                if(code==1260 || code==5) throw new IOException("Windows restricts changes to the "+
+                    (i==0?"plugged-in":"battery")+" timer. Check your power policy.");
+                Check(code);
+            }
         }
         protected override void Write(string[] from,string[] to) {
             if(from[0]!=to[0]) Check(PowerWriteACValueIndex(IntPtr.Zero,ref plan,ref video,ref onLock,uint.Parse(to[0])));

@@ -1,5 +1,7 @@
 using System;
 using System.IO;
+using System.Drawing;
+using System.Collections.Generic;
 using System.Linq;
 using Microsoft.Win32;
 using System.Windows.Forms;
@@ -44,6 +46,23 @@ namespace Aurelia {
             b.Data[0]="600";
             b.Change(b.Read(),null);
             Check(!b.HasBackup && b.Read().SequenceEqual(new[]{"600","30"}));
+        }
+        static void Combined(string store) {
+            var power=new TestTimers(store,"CombinedPower");
+            var saver=new TestTimers(store,"CombinedSaver");
+            var target=new[]{"3600","300"};
+            var delay=new[]{"20","30"};
+            var initial=power.Read();
+            saver.Fail=true;
+            try {SettingsGroup.ApplyTogether(power,initial,target,saver,initial,delay);Check(false);} catch(IOException) {}
+            Check(!power.HasBackup && !saver.HasBackup && power.Read().SequenceEqual(initial) && saver.Read().SequenceEqual(initial));
+            SettingsGroup.ApplyTogether(power,initial,target,saver,initial,delay);
+            Check(power.HasBackup && saver.HasBackup && power.Read().SequenceEqual(target) && saver.Read().SequenceEqual(delay));
+            try {SettingsGroup.ApplyTogether(power,target,initial,saver,initial,delay);Check(false);} catch(IOException) {}
+            Check(power.HasBackup && power.Read().SequenceEqual(target));
+            power.Change(power.Read(),null);
+            saver.Change(saver.Read(),null);
+            Check(power.Read().SequenceEqual(initial) && saver.Read().SequenceEqual(initial));
         }
         static void Savers(string store,string desktop) {
             var root=Registry.CurrentUser;
@@ -93,10 +112,49 @@ namespace Aurelia {
                 try {user.Read();Check(false);} catch(IOException) {}
             }
         }
+        static double Light(Color color) {
+            Func<double,double> l=v=>v<=0.04045?v/12.92:Math.Pow((v+0.055)/1.055,2.4);
+            return 0.2126*l(color.R/255d)+0.7152*l(color.G/255d)+0.0722*l(color.B/255d);
+        }
+        static void Contrast() {
+            foreach(bool tab in new[]{false,true}) foreach(bool primary in new[]{false,true})
+            using(var button=new AureliaButton(primary){TabStyle=tab}) {
+                foreach(bool enabled in new[]{false,true}) foreach(bool hot in new[]{false,true})
+                foreach(bool down in new[]{false,true}) {
+                    button.Enabled=enabled;
+                    Color bg,fg,edge;
+                    button.Palette(hot,down,out bg,out fg,out edge);
+                    double a=Light(bg),b=Light(fg);
+                    Check((Math.Max(a,b)+0.05)/(Math.Min(a,b)+0.05)>=4.5);
+                }
+            }
+        }
+        static IEnumerable<Control> All(Control parent) {
+            foreach(Control child in parent.Controls) {
+                yield return child;
+                if(child is Panel) foreach(Control item in All(child)) yield return item;
+            }
+        }
         public static void Run() {
+            Contrast();
+            Check(WindowsDialog.Duration(3600)=="1 hr" && WindowsDialog.Duration(0)=="Never");
+            Check(WindowsDialog.Duration(90)=="1 min 30 sec");
+            Check(WindowsDialog.WindowHint(20,300)=="About 4 min 40 sec of animation");
+            Check(WindowsDialog.WindowHint(20,20).Contains("coincide"));
+            Check(WindowsDialog.WindowHint(600,30).Contains("before"));
+            Check(WindowsDialog.WindowHint(20,0)=="No display timeout");
+            Check(WindowsDialog.WindowHint(0,180)=="Display off after 3 min");
+            using(var timer=new TimerField("Test",308,46,SystemFonts.DefaultFont,SystemFonts.DefaultFont,Color.Black,uint.MaxValue)) {
+                foreach(uint seconds in new uint[]{0,1,20,60,90,1800,3600,7200,86400,uint.MaxValue}) {
+                    timer.Seconds=seconds;
+                    Check(timer.Seconds==seconds);
+                }
+            }
+            Console.WriteLine("Button contrast, timer units and display warnings passed");
             string test=@"Software\AureliaTests-"+Guid.NewGuid().ToString("N");
             try {
                 Timers(test);
+                Combined(test);
                 Savers(test,test+@"\Desktop");
             } finally {Registry.CurrentUser.DeleteSubKeyTree(test,false);}
             Console.WriteLine("Isolated settings, per-plan restore, rollback and logon allowlist passed");
@@ -111,14 +169,14 @@ namespace Aurelia {
             var builtins=SaverSettings.WindowsSavers();
             Console.WriteLine("Available built-in savers: "+builtins.Length);
             foreach(bool logon in new[]{false,true}) using(var dialog=new WindowsDialog(logon)) {
-                var fields=dialog.Controls.OfType<NumericUpDown>().ToArray();
+                var fields=All(dialog).OfType<TimerField>().ToArray();
                 Check(fields.Length==(logon?1:3));
-                if(!logon) Check(fields.Take(2).Select(f=>f.Value.ToString()).SequenceEqual(power.Read()));
-                var choices=dialog.Controls.OfType<ComboBox>().Single().Items;
+                if(!logon) Check(fields.Skip(1).Select(f=>f.Seconds.ToString()).SequenceEqual(power.Read()));
+                var choices=All(dialog).OfType<ComboBox>().Single().Items;
                 if(logon) Check(choices.Count==builtins.Length+1 && !choices.Cast<object>().Any(c=>c.ToString()=="Aurelia"));
-                Check(dialog.Controls.OfType<Button>().Count(c=>c.Text=="Restore")==(logon?1:2));
-                Check(dialog.Controls.OfType<Button>().Count(c=>c.Text=="Apply")==(logon?1:2));
-                foreach(Control control in dialog.Controls) Check(dialog.ClientRectangle.Contains(control.Bounds));
+                Check(All(dialog).OfType<Button>().Count(c=>c.Text.StartsWith("Restore "))==(logon?1:2));
+                Check(All(dialog).OfType<Button>().Count(c=>c.Text=="Apply")==1);
+                foreach(Control control in All(dialog)) Check(control.Parent.ClientRectangle.Contains(control.Bounds));
             }
             Console.WriteLine("Settings controls initialized with Windows values without writing to either profile.");
         }
