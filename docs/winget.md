@@ -15,6 +15,8 @@ Aurelia uses one installer for GitHub and WinGet. The package identifier is `rpe
 3. Check **Actions → WinGet**. The workflow checks the stable release and GitHub asset digest, verifies the actual x64 installer and version, generates the three manifests and runs `winget validate`. It uses the released bytes rather than rebuilding for submission.
 4. The submission job creates the user's fork if necessary. It commits only the new version directory to a dedicated branch and opens a PR against `microsoft/winget-pkgs`. Follow the PR link in the job log for Microsoft's checks. The workflow does not merge the PR.
 
+To validate a single GitHub release while an earlier submission is under review, include `<!-- winget:validate-only -->` in the release notes before publishing. The workflow validates the installer and manifests and uploads the artifact. It skips the public PR step for that release. You can submit the same tag later with a manual dispatch.
+
 Draft and prerelease publications are skipped. The workflow refuses versions before 1.4.0. To retry after a missing asset or expired token, run **WinGet** on main with the published tag. Leave submission unchecked to inspect the artifact, then check it to submit. Reruns check the package ID, version, installer URL and SHA-256 digest on an existing version or an open PR from the same branch. These public checks can confirm a manual submission without a publishing token. New submissions still require the secret. A mismatched branch fails safely. Keep published binaries unchanged and use a new version for corrections.
 
 ## Local validation

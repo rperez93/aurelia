@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.0
+
+- Set separate plugged-in and battery display timers after Win+L for the active power plan.
+- Choose a desktop screensaver and idle wait. Restore the original values for each section.
+- Optionally edit legacy system logon saver settings with administrator approval. Only built-in Windows savers are available and Windows may ignore these settings.
+
 ## 1.4.0
 
 - Install or remove Aurelia silently with the same setup executable. Find it in Start and Installed apps. Choose **Enable** to select it after silent setup.

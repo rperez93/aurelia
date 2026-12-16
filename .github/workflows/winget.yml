@@ -76,7 +76,9 @@ jobs:
           TAG: ${{ needs.prepare.outputs.tag }}
         run: python3 packaging/submit.py --check
       - name: Open or locate the community repository pull request
-        if: github.event_name == 'release' || (inputs.submit && inputs.tag != '' && github.ref == 'refs/heads/main')
+        if: >-
+          (github.event_name == 'release' && !contains(github.event.release.body, '<!-- winget:validate-only -->')) ||
+          (inputs.submit && inputs.tag != '' && github.ref == 'refs/heads/main')
         env:
           TAG: ${{ needs.prepare.outputs.tag }}
           WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}

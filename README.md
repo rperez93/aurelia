@@ -46,6 +46,18 @@ Starting with 1.4.0 the same installer supports `AureliaSetup.exe /silent` and `
 
 The proposed WinGet ID is `rperez93.Aurelia`. See [WinGet publication and validation](docs/winget.md) for the release process and commands to use once indexed.
 
+### Windows settings
+
+Open **Windows settings…** in Aurelia or setup. Choose **Apply** beside the section you want to change. Closing the panel discards unapplied edits. Saving your appearance is separate.
+
+- **Display after Win+L** shows the active power plan. Set the display-off delay in seconds for **Plugged in** and **On battery**. For example, enter 1800 for 30 minutes or 0 for never. Other power settings, including sleep, still apply. Aurelia uses the [Windows lock display timeout](https://learn.microsoft.com/en-us/troubleshoot/windows-client/shell-experience/monitor-powers-off-when-pc-locked) and leaves the unlocked display timer alone.
+- **Your desktop screensaver** selects installed Aurelia, a built-in Windows saver or None. Set the idle wait in seconds. For example, enter 300 for five minutes. This timer starts on an idle desktop before locking. Choosing None can prevent a screensaver-based automatic lock. Aurelia preserves the sign-in preference.
+- **Experimental logon settings → Open as admin…** opens a separate administrator window. Its Apply button writes only the saver selection, enabled state and wait under `HKEY_USERS\.DEFAULT\Control Panel\Desktop`. This [system account](https://devblogs.microsoft.com/oldnewthing/20070302-00/?p=27783) setting affects the whole PC. Only built-in Windows savers in System32 are allowed. Windows 10 and 11 may ignore these legacy entries. Saving them does not guarantee a screensaver after Win+L.
+
+**Restore** returns that section to its original values, including previously absent screensaver entries. Aurelia saves the first value of each edited field across sessions. The interactive Windows **Enable** handoff also saves all three desktop saver fields before opening the Windows picker. A restore replaces later edits to the saved fields. After a successful restore, the next change creates a new backup.
+
+Timer backups follow the power plan. Switch back to that plan in Windows before restoring it. Personal backups live under `HKCU\Software\Aurelia\Originals` and the logon backup under `HKLM\Software\Aurelia\Originals`. Restore any changes you want to undo before uninstalling. Silent setup and removal leave these backups in place.
+
 ### Locking your PC
 
 Use **Win+L** to lock the PC. **Start now** requests a screensaver and does not guarantee a lock. Set **On resume, display logon screen** in Windows if you want sign-in after the screensaver. Windows uses a [separate desktop for sign-in](https://learn.microsoft.com/en-us/windows/win32/winstation/desktops). Windows can run a secure screensaver on its own desktop. A [lock notification](https://learn.microsoft.com/en-us/windows/win32/taskschd/sessionstatechangetrigger) can start a process, but a window on the ordinary desktop cannot cover the locked session. [Windows services](https://learn.microsoft.com/en-us/windows/win32/services/interactive-services) also have no direct access to the interactive desktop. Aurelia leaves the lock picture alone and never starts itself on unlock.

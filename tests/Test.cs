@@ -126,6 +126,8 @@ namespace Aurelia {
             Program.SetProcessDpiAwarenessContext(new IntPtr(-4));
             if(args.Length>0 && args[0]=="bench") {Bench.Run();return;}
             if(args.Length>0 && args[0]=="github") {CheckGitHub();return;}
+            if(args.Length>0 && args[0]=="settings") {WindowsSettingsTest.ReadOnly();return;}
+            WindowsSettingsTest.Run();
             var model=new Sky(0);
             var ready=System.Threading.Tasks.Task.Run((Action)model.PreparePreview);
             var original=new Sky(0);
@@ -202,9 +204,10 @@ namespace Aurelia {
             foreach(bool installed in new[]{false,true}) using(var form=new Welcome(installed)) {
                 Check(form.FormBorderStyle==FormBorderStyle.None);
                 int buttons=0;
-                bool updates=false,launch=false,slider=false;
+                bool updates=false,launch=false,slider=false,settings=false;
                 foreach(Control c in form.Controls) {
                     if(c.Text=="Check for updates") updates=true;
+                    if(c.Text=="Windows settings…") settings=true;
                     if(c.Text=="Start now" || c.Text=="Enable") launch=true;
                     if(c is TrackBar) {
                         var haze=(TrackBar)c;
@@ -219,7 +222,7 @@ namespace Aurelia {
                         buttons++;
                     }
                 }
-                Check(buttons==2 && updates && slider && launch==installed);
+                Check(buttons==2 && updates && settings && slider && launch==installed);
             }
             using(var frame=Export.Frame(new Size(640,360),0)) {
                 Check(frame.GetPixel(190,90)!=frame.GetPixel(590,350));

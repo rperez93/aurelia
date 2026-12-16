@@ -10,7 +10,7 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("Aurelia")]
 [assembly: AssemblyDescription("Midnight gold particle screensaver")]
 [assembly: AssemblyProduct("Aurelia")]
-[assembly: AssemblyVersion("1.4.0.0")]
+[assembly: AssemblyVersion("1.5.0.0")]
 
 namespace Aurelia {
     static class Program {
@@ -32,6 +32,11 @@ namespace Aurelia {
             SetProcessDpiAwarenessContext(new IntPtr(-4));
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
+            if(option=="/logon") {
+                if(saver || args.Length!=1 || !WindowsDialog.Administrator) {Environment.ExitCode=5;return;}
+                Application.Run(new WindowsDialog(true));
+                return;
+            }
             bool installed=saver || Package.SamePath(Application.ExecutablePath,Package.Launcher);
             Look.Load((option=="/s" && args.Length==2) ? args[1] : null);
             if(option=="/s" || option=="/preview") {
@@ -135,11 +140,11 @@ namespace Aurelia {
         [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr hwnd,int message,IntPtr wp,IntPtr lp);
         [DllImport("user32.dll")] static extern IntPtr GetDesktopWindow();
         [DllImport("user32.dll")] static extern bool PostMessage(IntPtr hwnd,int message,IntPtr wp,IntPtr lp);
-        void DragWindow(object sender,MouseEventArgs e) {
+        internal static void DragWindow(object sender,MouseEventArgs e) {
             if(e.Button!=MouseButtons.Left) return;
             ReleaseCapture();
             // WM_NCLBUTTONDOWN, HTCAPTION. Let Windows manage movement across displays.
-            SendMessage(Handle,0xA1,new IntPtr(2),IntPtr.Zero);
+            SendMessage(((Control)sender).FindForm().Handle,0xA1,new IntPtr(2),IntPtr.Zero);
         }
         readonly bool installed;
         readonly float factor;
@@ -197,8 +202,9 @@ namespace Aurelia {
                 SizeMode=PictureBoxSizeMode.Zoom,AccessibleName="Aurelia"};
             logo.Disposed+=delegate {logo.Image.Dispose();};
             Controls.Add(logo);
-            Caption("Aurelia",82,351,300,48,32,Color.White);
-            Caption("PARTICLE SCREENSAVER   ·   v"+Release.Current.ToString(3),460,363,308,28,13,Gold,ContentAlignment.MiddleRight);
+            Caption("Aurelia",82,351,147,48,32,Color.White);
+            Caption("PARTICLE SCREENSAVER   ·   v"+Release.Current.ToString(3),231,363,315,28,13,Gold);
+            var windows=ButtonAt("Windows settings…",568,353,200,false);
             Caption("Motion",32,414,95,40,16,Color.White);
             stream=ButtonAt("Light stream",135,413,155,false);
             focus=ButtonAt("Soft focus",300,413,150,false);
@@ -253,8 +259,9 @@ namespace Aurelia {
             ButtonAt("Reset haze",650,521,118,false).Click+=delegate {haze.Value=100;};
             bool update=!installed && Setup.OlderVersion(Setup.Target)!=null;
             bool enable=installed && !Package.Selected;
-            Caption(enable ? "Preview without enabling. Enable Aurelia opens Windows Screen Saver Settings."
-                : installed ? "Start now asks Windows to run Aurelia. Win+L shows the Windows lock screen."
+            const string inactive="Preview without enabling. Enable Aurelia opens Windows Screen Saver Settings.";
+            const string enabledHint="Start now asks Windows to run Aurelia. Win+L shows the Windows lock screen.";
+            var hint=Caption(enable ? inactive : installed ? enabledHint
                 : update ? "Update keeps your Windows wait time and sign-in settings. Your previous version is backed up."
                 : "Preview runs on all displays. Install selects Aurelia in Windows Screen Saver Settings.",
                 32,578,742,28,15,Color.FromArgb(181,194,219));
@@ -270,8 +277,25 @@ namespace Aurelia {
             };
             var check=ButtonAt("Check for updates",247,620,187,false);
             check.Click+=CheckUpdates;
-            if(installed && !enable) ButtonAt("Start now",445,620,128,false).Click+=StartNow;
-            if(enable) ButtonAt("Enable",445,620,128,false).Click+=delegate {EnableSaver();};
+            Button launch=null;
+            if(installed) {
+                launch=ButtonAt(enable?"Enable":"Start now",445,620,128,false);
+                launch.Click+=delegate {
+                    if(Package.Selected) StartNow();
+                    else EnableSaver();
+                };
+            }
+            windows.Click+=delegate {
+                scene.Visible=false;
+                try {
+                    using(var dialog=new WindowsDialog(false)) dialog.ShowDialog(this);
+                    if(installed) {
+                        bool selected=Package.Selected;
+                        launch.Text=selected?"Start now":"Enable";
+                        hint.Text=selected?enabledHint:inactive;
+                    }
+                } finally {scene.Visible=true;}
+            };
             var primary=ButtonAt(installed ? "Save settings" : update ? "Update Aurelia" : "Install Aurelia",584,620,184,true);
             primary.Click+=delegate {
                 if(!installed) {Install();return;}
@@ -279,10 +303,12 @@ namespace Aurelia {
                 catch(Exception ex) { MessageBox.Show(ex.Message,"Unable to save settings"); }
             };
         }
-        void Caption(string text,int x,int y,int width,int height,int pixels,Color color,
+        Label Caption(string text,int x,int y,int width,int height,int pixels,Color color,
                      ContentAlignment align=ContentAlignment.MiddleLeft) {
-            Controls.Add(new Label { Text=text, ForeColor=color,TextAlign=align, Bounds=Box(x,y,width,height),
-                Font=new Font("Segoe UI",D(pixels),FontStyle.Regular,GraphicsUnit.Pixel)});
+            var label=new Label { Text=text, ForeColor=color,TextAlign=align, Bounds=Box(x,y,width,height),
+                Font=new Font("Segoe UI",D(pixels),FontStyle.Regular,GraphicsUnit.Pixel)};
+            Controls.Add(label);
+            return label;
         }
         Button ButtonAt(string name,int x,int y,int w,bool primary) {
             var result=new Button {Text=name,Bounds=Box(x,y,w,43),FlatStyle=FlatStyle.Flat,Cursor=Cursors.Hand,
@@ -293,7 +319,7 @@ namespace Aurelia {
             Controls.Add(result);
             return result;
         }
-        void StartNow(object sender,EventArgs e) {
+        void StartNow() {
             try {
                 if(!Package.Selected) {
                     MessageBox.Show(this,"Select Aurelia in Windows Screen Saver Settings first.","Aurelia");
@@ -343,7 +369,9 @@ namespace Aurelia {
         void EnableSaver() {
             try {
                 Look.Save();
-                Process.Start(new ProcessStartInfo(Setup.Target) {UseShellExecute=true,Verb="install"});
+                new SaverSettings(false).OpenWindowsPicker(delegate {
+                    Process.Start(new ProcessStartInfo(Setup.Target) {UseShellExecute=true,Verb="install"});
+                });
                 Close();
             } catch(Exception ex) { MessageBox.Show(ex.Message,"Unable to enable Aurelia"); }
         }
