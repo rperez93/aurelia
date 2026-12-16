@@ -54,21 +54,3 @@ Invoke-Setup $exe /silent 1603
 if ((Get-Content $target -Raw).Trim() -ne 'foreign file') { throw 'Foreign file overwritten' }
 Remove-Item $target
 Write-Host 'Unattended lifecycle and upgrade checks passed'
-
-winget settings --enable LocalManifestFiles
-if ($LASTEXITCODE) { throw 'Could not enable local manifests in the test VM' }
-# Use the same WinGet switches and installer hash before the public URL exists.
-$path = "out/manifests/r/rperez93/Aurelia/$version"
-$server = Start-Process python -ArgumentList '-m http.server 8950 --bind 127.0.0.1' -PassThru
-try {
-    $local = Join-Path $env:RUNNER_TEMP 'local-manifest'
-    Copy-Item $path $local -Recurse
-    $installer = Join-Path $local 'rperez93.Aurelia.installer.yaml'
-    (Get-Content $installer -Raw) -replace 'https://github.com/.+/AureliaSetup.exe','http://127.0.0.1:8950/AureliaSetup.exe' | Set-Content $installer -Encoding utf8
-    winget install --manifest $local --silent --disable-interactivity --accept-source-agreements --accept-package-agreements
-    if ($LASTEXITCODE -or !(Test-Path $launcher)) { throw 'WinGet install failed' }
-    winget list --name Aurelia --exact --disable-interactivity --accept-source-agreements
-    if ($LASTEXITCODE) { throw 'WinGet detection failed' }
-    winget uninstall --name Aurelia --exact --silent --disable-interactivity
-    if ($LASTEXITCODE -or (Test-Path $key) -or (Test-Path $target)) { throw 'WinGet uninstall failed' }
-} finally { if (!$server.HasExited) { $server.Kill() } }

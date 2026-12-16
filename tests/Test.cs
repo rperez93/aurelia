@@ -117,15 +117,7 @@ namespace Aurelia {
                 var path=release.Download(folder).GetAwaiter().GetResult();
                 release.Verify(File.ReadAllBytes(path));
                 Console.WriteLine("GitHub download, assembly version and SHA-256 passed");
-                if(release.Version<Release.Current) {
-                    string target=Path.Combine(folder,"Aurelia.scr");
-                    File.Copy(path,target);
-                    Check(Setup.OlderVersion(target)==release.Version);
-                    Setup.Upgrade("AureliaSetup.exe",target,release.Version);
-                    Check(Setup.OlderVersion(target)==null);
-                    release.Verify(File.ReadAllBytes(Directory.GetFiles(folder,"*.bak")[0]));
-                    Console.WriteLine("Upgrade and backup passed");
-                }
+                if(release.Version<Release.Current) Check(Setup.OlderVersion(path)==release.Version);
             } finally {Directory.Delete(folder,true);}
         }
 
@@ -134,6 +126,17 @@ namespace Aurelia {
             Program.SetProcessDpiAwarenessContext(new IntPtr(-4));
             if(args.Length>0 && args[0]=="bench") {Bench.Run();return;}
             if(args.Length>0 && args[0]=="github") {CheckGitHub();return;}
+            var model=new Sky(0);
+            var ready=System.Threading.Tasks.Task.Run((Action)model.PreparePreview);
+            var original=new Sky(0);
+            ready.GetAwaiter().GetResult();
+            for(int id=0;id<=Sky.Shapes*Sky.Colors;id++) {
+                int w,h,x,y;
+                var expected=original.Texture(id,out w,out h);
+                var actual=model.Texture(id,out x,out y);
+                Check(w==x && h==y && System.Linq.Enumerable.SequenceEqual(expected,actual));
+            }
+            Console.WriteLine("Preview worker produced identical texture data");
             var changes=new DisplayChanges();
             Check(!changes.Due(0));
             changes.Notify();

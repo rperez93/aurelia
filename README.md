@@ -32,17 +32,23 @@ Adjust **Haze** from 0% to 200% to control the light beam and ambient glow. At 0
 2. Choose a motion style, background and color. **Preview full screen** runs on every active display. Move the mouse or press a key to return.
 3. Click **Install Aurelia** when ready. Windows opens Screen Saver Settings. Set the wait time and your preferred sign-in behavior, then click **OK**.
 
-Drag the animated preview to move the borderless window. Use the controls in the upper-right corner to minimize or close it. Esc also closes the window.
+The controls are available while the preview prepares its textures. Drag the animated preview to move the borderless window. Use the controls in the upper-right corner to minimize or close it. Esc also closes the window.
 
 Setup copies the screensaver to `%LOCALAPPDATA%\Aurelia\Aurelia.scr` and stores its appearance in `appearance.txt`. Closing setup before installation leaves the Windows selection unchanged. The animation runs offline without a background service or video player.
 
 - **Change the look** by searching Windows for **Change screen saver**, selecting Aurelia and opening **Settings**.
 - **Start now** in installed settings asks Windows to run the selected Aurelia screensaver once using your saved settings. **Preview full screen** lets you try unsaved changes.
-- **Remove** by selecting **None** or a different screensaver, clicking **OK**, then deleting the Aurelia folder under `%LOCALAPPDATA%`.
+- **Remove** version 1.4.0 or later from **Settings → Apps → Installed apps → Aurelia**. Removal keeps saved preferences and backups. For older versions, select **None** or another screensaver, click **OK**, then delete the Aurelia folder under `%LOCALAPPDATA%`.
+
+### Unattended setup
+
+Starting with 1.4.0 the same installer supports `AureliaSetup.exe /silent` and `AureliaSetup.exe /uninstall /silent`. It installs for your account, registers in Installed apps and adds **Aurelia** to Start. Silent installation preserves the current screensaver, timeout and sign-in settings. Open Aurelia and choose **Enable** to select it. Close the running preview before upgrading.
+
+The proposed WinGet ID is `rperez93.Aurelia`. See [WinGet publication and validation](docs/winget.md) for the release process and commands to use once indexed.
 
 ### Locking your PC
 
-Use **Win+L** to lock the PC. **Start now** requests a screensaver and does not guarantee a lock. Set **On resume, display logon screen** in Windows if you want sign-in after the screensaver. Windows uses a [separate desktop for sign-in](https://learn.microsoft.com/en-us/windows/win32/winstation/desktops). Aurelia leaves the lock picture alone, exits on session changes and never starts itself on unlock.
+Use **Win+L** to lock the PC. **Start now** requests a screensaver and does not guarantee a lock. Set **On resume, display logon screen** in Windows if you want sign-in after the screensaver. Windows uses a [separate desktop for sign-in](https://learn.microsoft.com/en-us/windows/win32/winstation/desktops). Windows can run a secure screensaver on its own desktop. A [lock notification](https://learn.microsoft.com/en-us/windows/win32/taskschd/sessionstatechangetrigger) can start a process, but a window on the ordinary desktop cannot cover the locked session. [Windows services](https://learn.microsoft.com/en-us/windows/win32/services/interactive-services) also have no direct access to the interactive desktop. Aurelia leaves the lock picture alone and never starts itself on unlock.
 
 ## Updating Aurelia
 
@@ -86,6 +92,6 @@ The setup and screensaver use the [Aurelia vector icon](assets/aurelia.svg). The
 
 ## Contributing and support
 
-Please run the Windows tests before submitting a pull request. See the [WinGet packaging plan](docs/winget.md) for the remaining installer and validation work. For rendering issues, include your GPU, Windows version, monitor resolutions and scaling settings.
+Please run the Windows tests before submitting a pull request. See the [WinGet release guide](docs/winget.md) for packaging and validation. For rendering issues, include your GPU, Windows version, monitor resolutions and scaling settings.
 
 Aurelia is distributed under the [MIT license](LICENSE). [Sponsor Rafael Pérez on GitHub](https://github.com/sponsors/rperez93) to support development.

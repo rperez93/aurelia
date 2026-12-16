@@ -1,21 +1,41 @@
-# WinGet packaging plan
+# WinGet release guide
 
-Aurelia 1.3.1 ships with an interactive setup. The proposed package identifier is `rperez93.Aurelia`. The identifier passed a local manifest schema check. WinGet warned that silent switches are missing. It has not been submitted to the WinGet community repository.
+Aurelia uses one installer for GitHub and WinGet. The package identifier is `rperez93.Aurelia`. Availability in the community catalog depends on [Microsoft's validation and review](https://learn.microsoft.com/en-us/windows/package-manager/package/repository). The first submission happens on the next stable release with the workflow.
 
-## Installer changes
+## Maintainer setup
 
-Use a per-user x64 installer. Keep the interactive preview for direct downloads. Under WinGet, install the files without changing the selected screensaver, timeout, lock picture or sign-in preferences. Expose a Start menu entry so users can enable Aurelia when they choose.
+1. In the publishing account **rperez93**, create a dedicated [classic GitHub token](https://github.com/settings/tokens/new?scopes=public_repo&description=Aurelia%20WinGet%20publishing) with just `public_repo`. Give it an expiration and renew it before it expires. This token can write to public repositories accessible to the account. Keep it out of files, logs and chat.
+2. Save it as the [Actions secret WINGET_TOKEN](https://github.com/rperez93/aurelia/settings/secrets/actions/new). GitHub's default repository token cannot create a pull request in Microsoft's repository. Only the submission step uses the dedicated secret.
+3. Open **Actions → WinGet → Run workflow** on main with the tag empty and submission unchecked. This builds a local candidate and uploads validated YAML as an artifact. It creates no release, fork or pull request.
 
-- Provide unattended install, upgrade and removal. The current setup opens a window and the Windows installation verb opens Screen Saver Settings. Neither is suitable for silent setup.
-- Register the product name, publisher, display version, icon and uninstaller under the current user's Windows uninstall key. Keep the registration in sync when upgrading through Aurelia.
-- Preserve existing appearance settings on upgrade. On removal, handle selection of the installed screensaver without changing an unrelated selection. Test with the screensaver running and with Windows hosting a preview.
-- Ensure error exits give a nonzero result and never report success for an unsupported argument.
+## Publish
 
-## Release checklist
+1. Set the assembly version in `src/Aurelia.cs` and add a matching heading in `CHANGELOG.md`. Run `Build.cmd test` on Windows x64 and merge after the Windows checks pass.
+2. Publish a stable GitHub release tagged `vX.Y.Z` with the matching `AureliaSetup.exe` and `SHA256SUMS.txt` attached before publication. Use the GitHub UI or authenticated GitHub CLI. Releases created by a workflow using its default [GITHUB_TOKEN do not trigger another workflow](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow). Use a manual dispatch for those.
+3. Check **Actions → WinGet**. The workflow checks the stable release and GitHub asset digest, verifies the actual x64 installer and version, generates the three manifests and runs `winget validate`. It uses the released bytes rather than rebuilding for submission.
+4. The submission job creates the user's fork if necessary. It commits only the new version directory to a dedicated branch and opens a PR against `microsoft/winget-pkgs`. Follow the PR link in the job log for Microsoft's checks. The workflow does not merge the PR.
 
-1. Build the package from a release tag and publish an immutable versioned installer URL with a SHA-256 digest. Verify the file downloaded from GitHub.
-2. Prepare the version, installer and en-US locale manifests under `manifests/r/rperez93/Aurelia/<version>/`. Use the precise installer type, per-user scope, silent switches for a custom EXE, versioned URL, digest, MIT license and release notes URL.
-3. Run `winget validate <manifest-directory>`. In Windows Sandbox test a clean non-admin install, detection by `winget list`, upgrade from the previous version and uninstall. Verify selection and saved settings after each operation.
-4. Submit a pull request to [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs). Once accepted and indexed, confirm discovery with `winget search --id rperez93.Aurelia --exact --source winget`. Submit a new manifest for each subsequent release.
+Draft and prerelease publications are skipped. The workflow refuses versions before 1.4.0. To retry after a missing asset or expired token, run **WinGet** on main with the published tag. Leave submission unchecked to inspect the artifact, then check it to submit. Reruns recognize an existing version or an open PR from the same branch. A mismatched branch fails safely. Keep published binaries unchanged and use a new version for corrections.
 
-See Microsoft's [manifest guidance](https://learn.microsoft.com/en-us/windows/package-manager/package/manifest), [validation checks](https://github.com/microsoft/winget-pkgs/blob/master/doc/Validation.md) and [submission process](https://learn.microsoft.com/en-us/windows/package-manager/package/repository).
+## Local validation
+
+Run these PowerShell commands from the project root after building. The version must match the executable. The URL in a local dry run becomes usable after publication.
+
+```powershell
+./packaging/New-Manifest.ps1 -Tag v1.4.0
+./packaging/Validate.ps1 -Tag v1.4.0
+python -B packaging/test_submit.py
+```
+
+The Windows CI job runs unattended setup, upgrade, repair, downgrade rejection, settings preservation and removal on a fresh GitHub-hosted runner. It tests WinGet with a loopback URL for the unpublished installer. Only the disposable machine enables local manifests.
+
+## After Microsoft indexes the package
+
+```powershell
+winget search --exact --id rperez93.Aurelia --source winget
+winget install --exact --id rperez93.Aurelia --source winget --silent
+winget upgrade --exact --id rperez93.Aurelia --source winget --silent
+winget uninstall --exact --id rperez93.Aurelia --silent
+```
+
+Open **Aurelia** from Start. Choose **Enable** to select the screensaver in Windows. Installing silently leaves the active screensaver and Windows sign-in behavior unchanged.
