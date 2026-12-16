@@ -1,8 +1,14 @@
 # Run in Windows PowerShell on disposable GitHub Windows images only.
 $ErrorActionPreference = 'Stop'
-if (Get-Command winget.exe -ErrorAction SilentlyContinue) { winget --version; exit $LASTEXITCODE }
+function Test-ManifestSupport {
+    if (!(Get-Command winget.exe -ErrorAction SilentlyContinue)) { return $false }
+    $version = winget.exe --version
+    Write-Host "WinGet $version"
+    return !$LASTEXITCODE -and $version -match '^v(\d+\.\d+\.\d+)' -and [version]$Matches[1] -ge [version]'1.28.0'
+}
+if (Test-ManifestSupport) { exit 0 }
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') {
-    throw 'Install Microsoft App Installer before validating locally.'
+    throw 'Install WinGet 1.28 or newer before validating locally.'
 }
 $base = 'https://github.com/microsoft/winget-cli/releases/download/v1.30.320'
 $dir = Join-Path $env:RUNNER_TEMP 'winget-client'
@@ -19,5 +25,4 @@ Expand-Archive -Path $zip -DestinationPath $dir -Force
 $deps = @(Get-ChildItem "$dir\x64" -File -Recurse | Where-Object { $_.Extension -in '.appx','.msix' } | ForEach-Object FullName)
 if (!$deps) { throw 'No x64 dependencies found' }
 Add-AppxPackage -Path $bundle -DependencyPath $deps
-winget.exe --version
-if ($LASTEXITCODE) { throw 'WinGet not available' }
+if (!(Test-ManifestSupport)) { throw 'WinGet 1.28 or newer is required.' }
