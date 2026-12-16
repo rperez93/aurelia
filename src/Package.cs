@@ -20,21 +20,21 @@ namespace Aurelia {
             get {return SamePath(Registry.GetValue(@"HKEY_CURRENT_USER\"+Desktop,"SCRNSAVE.EXE","") as string,Setup.Target);}
         }
 
-        public static int Run(bool uninstall,bool silent) {
+        public static int Run(bool uninstall,bool silent,Form owner=null) {
             try {
                 bool first;
                 using(var guard=new System.Threading.Mutex(false,@"Local\Aurelia.Setup",out first)) {
                     if(!first) throw new IOException("Another setup is running.");
                     if(uninstall) {
-                        if(!silent && MessageBox.Show("Remove Aurelia for this account? Your appearance settings will be kept.",
-                            "Uninstall Aurelia",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)
+                        if(!silent && !Prompt.Confirm(owner,"Remove Aurelia for this account? Your appearance settings will be kept.",
+                            "Uninstall Aurelia"))
                             return 1602;
                         Remove();
                     } else Install();
                 }
                 return 0;
             } catch(Exception ex) {
-                if(!silent) MessageBox.Show(ex.Message,"Aurelia setup");
+                if(!silent) Prompt.Notify(owner,ex.Message,"Aurelia setup");
                 return 1603;
             }
         }

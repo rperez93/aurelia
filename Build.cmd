@@ -7,7 +7,7 @@ set "FLAGS=/nologo /optimize+ /platform:x64 /r:Microsoft.CSharp.dll /r:System.Ne
 if errorlevel 1 exit /b 1
 echo Built AureliaSetup.exe
 if /i not "%~1"=="test" exit /b 0
-"%CSC%" %FLAGS% /target:exe /main:Aurelia.Test /out:Test.exe src\*.cs tests\*.cs
+"%CSC%" %FLAGS% /win32icon:assets\aurelia.ico /target:exe /main:Aurelia.Test /out:Test.exe src\*.cs tests\*.cs
 if errorlevel 1 exit /b 1
 Test.exe
 exit /b %errorlevel%

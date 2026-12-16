@@ -138,33 +138,35 @@ namespace Aurelia {
         }
 
         public bool ShowChanges(Form owner) {
-            float scale=owner.ClientSize.Width/800f;
-            Func<int,int> px=value=>(int)Math.Round(value*scale);
-            using(var dialog=new Form {Text="Aurelia updates",StartPosition=FormStartPosition.CenterParent,
-                ClientSize=new Size(px(620),px(460)),MinimumSize=new Size(px(440),px(320)),
-                BackColor=Color.FromArgb(10,15,28),ForeColor=Color.White,ShowIcon=false,
-                Font=new Font("Segoe UI",px(15),GraphicsUnit.Pixel),AutoScaleMode=AutoScaleMode.None}) {
-                var title=new Label {Dock=DockStyle.Top,Height=px(52),Padding=new Padding(px(12),0,0,0),
-                    Text="Aurelia "+Tag+" available     ·     Current v"+Current.ToString(3),
-                    TextAlign=ContentAlignment.MiddleLeft,ForeColor=Color.FromArgb(249,210,154)};
-                var notes=new TextBox {Dock=DockStyle.Fill,Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Vertical,
-                    Text=Notes.Replace("\r","").Replace("\n",Environment.NewLine),BorderStyle=BorderStyle.None,
-                    ForeColor=Color.White,BackColor=Color.FromArgb(19,26,42)};
-                var actions=new FlowLayoutPanel {Dock=DockStyle.Bottom,Height=px(64),Padding=new Padding(px(8)),
-                    FlowDirection=FlowDirection.RightToLeft};
-                var cancel=new AureliaButton {Text="Later",DialogResult=DialogResult.Cancel,Width=px(95),Height=px(36),FlatStyle=FlatStyle.Flat};
-                var download=new AureliaButton(true) {Text=Available?"Download setup":"No verified setup",Enabled=Available,
-                    DialogResult=DialogResult.OK,Width=px(178),Height=px(36),FlatStyle=FlatStyle.Flat,
-                    BackColor=title.ForeColor,ForeColor=dialog.BackColor};
-                actions.Controls.Add(download);
-                actions.Controls.Add(cancel);
-                dialog.Controls.Add(notes);
-                dialog.Controls.Add(title);
-                dialog.Controls.Add(actions);
-                dialog.CancelButton=cancel;
-                dialog.Shown+=delegate { notes.Focus();notes.Select(0,0);notes.ScrollToCaret(); };
-                return dialog.ShowDialog(owner)==DialogResult.OK;
-            }
+            using(var dialog=ChangesDialog()) return dialog.ShowDialog(owner)==DialogResult.OK;
+        }
+        internal AppDialog ChangesDialog() {
+            var dialog=new AppDialog("Aurelia updates",620,460,resizable:true);
+            Func<int,int> px=dialog.D;
+            dialog.MinimumSize=new Size(px(440),px(320));
+            var title=new Label {Dock=DockStyle.Top,Height=px(60),Padding=new Padding(px(60),0,0,0),
+                Text="Aurelia "+Tag+" available     ·     Current v"+Current.ToString(3),
+                TextAlign=ContentAlignment.MiddleLeft,ForeColor=Color.FromArgb(249,210,154)};
+            AppDialog.AddLogo(title,new Rectangle(px(14),px(13),px(34),px(34)));
+            var notes=new TextBox {Dock=DockStyle.Fill,Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Vertical,
+                Text=Notes.Replace("\r","").Replace("\n",Environment.NewLine),BorderStyle=BorderStyle.None,
+                ForeColor=Color.White,BackColor=Color.FromArgb(19,26,42)};
+            var actions=new FlowLayoutPanel {Dock=DockStyle.Bottom,Height=px(64),Padding=new Padding(px(8)),
+                FlowDirection=FlowDirection.RightToLeft};
+            var cancel=new AureliaButton {Text="Later",DialogResult=DialogResult.Cancel,Width=px(95),Height=px(36),FlatStyle=FlatStyle.Flat};
+            var download=new AureliaButton(true) {Text=Available?"Download setup":"No verified setup",Enabled=Available,
+                DialogResult=DialogResult.OK,Width=px(178),Height=px(36),FlatStyle=FlatStyle.Flat,
+                BackColor=title.ForeColor,ForeColor=dialog.BackColor};
+            actions.Controls.Add(download);
+            actions.Controls.Add(cancel);
+            var body=new Panel {Dock=DockStyle.Fill,Padding=new Padding(px(14)),BackColor=notes.BackColor};
+            body.Controls.Add(notes);
+            dialog.Controls.Add(body);
+            dialog.Controls.Add(title);
+            dialog.Controls.Add(actions);
+            dialog.CancelButton=cancel;
+            dialog.Shown+=delegate { notes.Focus();notes.Select(0,0);notes.ScrollToCaret(); };
+            return dialog;
         }
     }
 }

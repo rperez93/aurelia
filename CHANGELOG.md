@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.2
+
+- Show the Aurelia icon and a thin gold border on settings, update, confirmation and error windows so they stand out over the main window.
+- Keep the update window resizable and preserve the edge-to-edge screensaver and preview.
+
 ## 1.5.1
 
 - Set the screensaver wait and both locked display timers together in **Windows settings**. Choose seconds, minutes or hours. Windows uses the same saver wait on the desktop and while locked.
