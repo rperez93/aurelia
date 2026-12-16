@@ -202,7 +202,7 @@ namespace Aurelia {
                 bool updates=false,launch=false,slider=false;
                 foreach(Control c in form.Controls) {
                     if(c.Text=="Check for updates") updates=true;
-                    if(c.Text=="Start now") launch=true;
+                    if(c.Text=="Start now" || c.Text=="Enable") launch=true;
                     if(c is TrackBar) {
                         var haze=(TrackBar)c;
                         Check(haze.Value==100 && haze.Minimum==0 && haze.Maximum==200);

@@ -38,6 +38,16 @@ namespace Aurelia {
         }
         Upload[] uploads;
         readonly int views;
+        // Prepare only CPU data off the UI thread. Direct2D resources stay on the UI thread.
+        public void PreparePreview() {
+            var pixels=new Upload[1+Shapes*Colors];
+            for(int id=0;id<pixels.Length;id++) {
+                var item=new Upload {Remaining=1};
+                item.Pixels=Generate(id,out item.Width,out item.Height);
+                pixels[id]=item;
+            }
+            uploads=pixels;
+        }
         public int[] Texture(int id,out int w,out int h) {
             if(uploads==null) return Generate(id,out w,out h);
             var item=uploads[id];

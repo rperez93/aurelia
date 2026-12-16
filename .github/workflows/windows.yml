@@ -19,3 +19,12 @@ jobs:
       - name: Compile and exercise the renderer
         shell: cmd
         run: Build.cmd test
+      - name: Exercise publication logic offline
+        run: python packaging/test_submit.py
+      - name: Validate WinGet manifests and test install, upgrade and uninstall
+        shell: pwsh
+        run: |
+          $version = [Reflection.AssemblyName]::GetAssemblyName((Resolve-Path AureliaSetup.exe).Path).Version.ToString(3)
+          ./packaging/New-Manifest.ps1 -Tag "v$version"
+          ./packaging/Validate.ps1 -Tag "v$version"
+          ./packaging/Test-Package.ps1

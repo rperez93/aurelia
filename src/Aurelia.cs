@@ -10,7 +10,7 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("Aurelia")]
 [assembly: AssemblyDescription("Midnight gold particle screensaver")]
 [assembly: AssemblyProduct("Aurelia")]
-[assembly: AssemblyVersion("1.3.1.0")]
+[assembly: AssemblyVersion("1.4.0.0")]
 
 namespace Aurelia {
     static class Program {
@@ -21,11 +21,18 @@ namespace Aurelia {
 
         [STAThread]
         public static void Main(string[] args) {
+            bool saver=Path.GetExtension(Application.ExecutablePath).Equals(".scr",StringComparison.OrdinalIgnoreCase);
+            string option=args.Length==0 ? "" : args[0].ToLowerInvariant().Replace('-','/');
+            if(!saver && (option=="/silent" || option=="/uninstall")) {
+                bool remove=option=="/uninstall";
+                bool quiet=remove ? args.Length==2 && args[1].Equals("/silent",StringComparison.OrdinalIgnoreCase) : true;
+                Environment.ExitCode=args.Length==(remove && quiet?2:1) ? Package.Run(remove,quiet) : 87;
+                return;
+            }
             SetProcessDpiAwarenessContext(new IntPtr(-4));
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            string option=args.Length==0 ? "" : args[0].ToLowerInvariant().Replace('-','/');
-            bool installed=Path.GetExtension(Application.ExecutablePath).Equals(".scr",StringComparison.OrdinalIgnoreCase);
+            bool installed=saver || Package.SamePath(Application.ExecutablePath,Package.Launcher);
             Look.Load((option=="/s" && args.Length==2) ? args[1] : null);
             if(option=="/s" || option=="/preview") {
                 bool first;
@@ -44,6 +51,18 @@ namespace Aurelia {
 
             if(option=="" || option=="/c" || option.StartsWith("/c:"))
                 Application.Run(new Welcome(installed));
+            else Environment.ExitCode=87;
+        }
+
+        [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+        [DllImport("user32.dll")] static extern IntPtr GetThreadDesktop(uint thread);
+        [DllImport("user32.dll",CharSet=CharSet.Unicode)]
+        static extern bool GetUserObjectInformation(IntPtr handle,int index,System.Text.StringBuilder name,int bytes,out int length);
+        static bool OnSaverDesktop() {
+            var name=new System.Text.StringBuilder(256);
+            int length;
+            return GetUserObjectInformation(GetThreadDesktop(GetCurrentThreadId()),2,name,name.Capacity*2,out length) &&
+                name.ToString().Replace("-","").Equals("ScreenSaver",StringComparison.OrdinalIgnoreCase);
         }
 
         static void Fullscreen() {
@@ -52,7 +71,11 @@ namespace Aurelia {
                 Point start=Cursor.Position;
                 var changes=new DisplayChanges();
                 int sessionChanged=0;
-                SessionSwitchEventHandler onSwitch=delegate {
+                // A Windows-managed secure saver can be running on its own desktop as
+                // the lock notification arrives. Let Windows handle that lock transition.
+                bool secure=OnSaverDesktop();
+                SessionSwitchEventHandler onSwitch=delegate(object sender,SessionSwitchEventArgs e) {
+                    if(secure && e.Reason==SessionSwitchReason.SessionLock) return;
                     System.Threading.Interlocked.Exchange(ref sessionChanged,1);
                 };
                 EventHandler onDisplay=delegate {changes.Notify();};
@@ -159,7 +182,7 @@ namespace Aurelia {
             StartPosition=FormStartPosition.CenterScreen;
             Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
             var picture=Box(0,0,800,338);
-            scene=new Scene() {Bounds=picture};
+            scene=new Scene() {Bounds=picture,Font=new Font("Segoe UI",D(17),FontStyle.Regular,GraphicsUnit.Pixel)};
             scene.MouseDown+=DragWindow;
             Controls.Add(scene);
             var minimize=new WindowButton(false) {Bounds=Box(708,0,46,36)};
@@ -229,7 +252,9 @@ namespace Aurelia {
             };
             ButtonAt("Reset haze",650,521,118,false).Click+=delegate {haze.Value=100;};
             bool update=!installed && Setup.OlderVersion(Setup.Target)!=null;
-            Caption(installed ? "Start now uses your saved Windows screen saver settings. To lock your PC, press Win+L."
+            bool enable=installed && !Package.Selected;
+            Caption(enable ? "Preview without enabling. Enable Aurelia opens Windows Screen Saver Settings."
+                : installed ? "Start now asks Windows to run Aurelia. Win+L shows the Windows lock screen."
                 : update ? "Update keeps your Windows wait time and sign-in settings. Your previous version is backed up."
                 : "Preview runs on all displays. Install selects Aurelia in Windows Screen Saver Settings.",
                 32,578,742,28,15,Color.FromArgb(181,194,219));
@@ -245,7 +270,8 @@ namespace Aurelia {
             };
             var check=ButtonAt("Check for updates",247,620,187,false);
             check.Click+=CheckUpdates;
-            if(installed) ButtonAt("Start now",445,620,128,false).Click+=StartNow;
+            if(installed && !enable) ButtonAt("Start now",445,620,128,false).Click+=StartNow;
+            if(enable) ButtonAt("Enable",445,620,128,false).Click+=delegate {EnableSaver();};
             var primary=ButtonAt(installed ? "Save settings" : update ? "Update Aurelia" : "Install Aurelia",584,620,184,true);
             primary.Click+=delegate {
                 if(!installed) {Install();return;}
@@ -269,8 +295,7 @@ namespace Aurelia {
         }
         void StartNow(object sender,EventArgs e) {
             try {
-                string selected=Registry.GetValue(@"HKEY_CURRENT_USER\Control Panel\Desktop","SCRNSAVE.EXE","") as string;
-                if(!string.Equals((selected??"").Trim('"'),Setup.Target,StringComparison.OrdinalIgnoreCase)) {
+                if(!Package.Selected) {
                     MessageBox.Show(this,"Select Aurelia in Windows Screen Saver Settings first.","Aurelia");
                     return;
                 }
@@ -315,33 +340,22 @@ namespace Aurelia {
                 }
             }
         }
-        void Install() {
+        void EnableSaver() {
             try {
-                string target=Setup.Target;
-                Directory.CreateDirectory(Look.Folder);
-                var older=Setup.OlderVersion(target);
-                if(older!=null) {
-                    Setup.Upgrade(Application.ExecutablePath,target,older);
-                    Look.Save();
-                    MessageBox.Show(this,"Aurelia was updated to v"+Release.Current.ToString(3)+".","Update complete");
-                    Close();
-                    return;
-                }
-                if(!File.Exists(target)) File.Copy(Application.ExecutablePath,target,false);
-                else if(!SameFile(Application.ExecutablePath,target)) {
-                    MessageBox.Show("A different file already exists at "+target+". Move it before installing.","Aurelia");
-                    return;
-                }
                 Look.Save();
-                Process.Start(new ProcessStartInfo(target) {UseShellExecute=true,Verb="install"});
+                Process.Start(new ProcessStartInfo(Setup.Target) {UseShellExecute=true,Verb="install"});
                 Close();
-            } catch(Exception ex) { MessageBox.Show(ex.Message,"Aurelia could not install"); }
+            } catch(Exception ex) { MessageBox.Show(ex.Message,"Unable to enable Aurelia"); }
         }
-        static bool SameFile(string a,string b) {
-            if(new FileInfo(a).Length!=new FileInfo(b).Length) return false;
-            byte[] left=File.ReadAllBytes(a),right=File.ReadAllBytes(b);
-            for(int i=0;i<left.Length;i++) if(left[i]!=right[i]) return false;
-            return true;
+        void Install() {
+            bool update=Setup.OlderVersion(Setup.Target)!=null;
+            if(Package.Run(false,false)!=0) return;
+            if(!update) {EnableSaver();return;}
+            try {
+                Look.Save();
+                MessageBox.Show(this,"Aurelia was updated to v"+Release.Current.ToString(3)+".","Update complete");
+                Close();
+            } catch(Exception ex) {MessageBox.Show(ex.Message,"Unable to save appearance");}
         }
     }
 }

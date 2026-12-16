@@ -1,0 +1,76 @@
+name: WinGet
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published vX.Y.Z release to reprocess. Leave empty to test the current source.
+        type: string
+      submit:
+        description: Open the public WinGet pull request for this release
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+concurrency:
+  group: winget-${{ github.event.release.tag_name || inputs.tag || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    if: github.repository == 'rperez93/aurelia' && (github.event_name == 'workflow_dispatch' || !github.event.release.prerelease)
+    runs-on: windows-2025
+    timeout-minutes: 15
+    outputs:
+      tag: ${{ steps.manifest.outputs.tag }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Prepare verified release or build a local dry run
+        id: manifest
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          SUBMIT: ${{ inputs.submit }}
+        run: |
+          if ($env:TAG) {
+            ./packaging/Get-Release.ps1 -Tag $env:TAG
+          } else {
+            if ($env:SUBMIT -eq 'true') { throw 'A published tag is required for submission.' }
+            ./Build.cmd
+            if ($LASTEXITCODE) { throw 'Build failed.' }
+            $env:TAG = 'v' + [Reflection.AssemblyName]::GetAssemblyName((Resolve-Path AureliaSetup.exe).Path).Version.ToString(3)
+            ./packaging/New-Manifest.ps1 -Tag $env:TAG
+          }
+          ./packaging/Validate.ps1 -Tag $env:TAG
+          "tag=$env:TAG" >> $env:GITHUB_OUTPUT
+          "version=$($env:TAG.Substring(1))" >> $env:GITHUB_OUTPUT
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: winget-manifests
+          path: out/manifests/r/rperez93/Aurelia/${{ steps.manifest.outputs.version }}/
+          if-no-files-found: error
+          overwrite: true
+  submit:
+    needs: prepare
+    if: github.event_name == 'release' || (inputs.submit && inputs.tag != '' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: winget-manifests
+          path: validated
+      - name: Open or locate the community repository pull request
+        env:
+          TAG: ${{ needs.prepare.outputs.tag }}
+          WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
+        run: python3 packaging/submit.py
