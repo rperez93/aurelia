@@ -6,7 +6,25 @@ using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 namespace Aurelia {
+    // Coalesce driver notifications and retry once after the dock or driver settles.
+    sealed class DisplayChanges {
+        int pending;
+        int? retry;
+        public void Notify() {System.Threading.Interlocked.Exchange(ref pending,1);}
+        public bool Due(int now) {
+            if(System.Threading.Interlocked.Exchange(ref pending,0)!=0) {
+                retry=unchecked(now+750);
+                return true;
+            }
+            if(!retry.HasValue || unchecked(now-retry.Value)<0) return false;
+            retry=null;
+            return true;
+        }
+    }
+
     sealed class Displays : IDisposable {
+        public Func<bool> ShouldExit;
+        public bool PointerMoved;
         [StructLayout(LayoutKind.Sequential)]
         struct Edges { public int Left, Top, Right, Bottom; }
         [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)]
@@ -44,6 +62,7 @@ namespace Aurelia {
         public Displays(bool visible) {
             this.visible=visible;
             timer.Tick+=delegate {
+                if(ShouldExit!=null && ShouldExit()) {Application.ExitThread();return;}
                 double time=clock.Elapsed.TotalSeconds;
                 int interval=16;
                 foreach(var form in windows.Values) {
@@ -59,12 +78,14 @@ namespace Aurelia {
         public static Sky Panorama(IEnumerable<Rectangle> areas) {
             Rectangle desktop=Rectangle.Empty;
             Size largest=Size.Empty;
+            int views=0;
             foreach(var rect in areas) {
+                views++;
                 desktop=desktop.IsEmpty?rect:Rectangle.Union(desktop,rect);
                 largest.Width=Math.Max(largest.Width,rect.Width);
                 largest.Height=Math.Max(largest.Height,rect.Height);
             }
-            return new Sky(0,desktop,largest,areas);
+            return new Sky(0,desktop,largest,areas,views);
         }
         public int Count {get {return windows.Count;}}
         public Form Window(string device) {return windows[device];}
@@ -110,6 +131,7 @@ namespace Aurelia {
                     Dock=DockStyle.Fill
                 };
                 scene.MouseDown+=delegate {Application.ExitThread();};
+                scene.MouseMove+=delegate {PointerMoved=true;};
                 form.Controls.Add(scene);
                 form.Bounds=area;
                 if(visible && created) form.Show();

@@ -10,6 +10,9 @@ namespace Aurelia {
         readonly Random rng;
         readonly Mote[] dust;
         readonly PointLight[] lights;
+        PointLight[] current,next;
+        long sample=long.MinValue;
+        const int SamplesPerSecond=8;
         readonly bool vertical;
         readonly Flow flow;
         readonly double brightness=Look.Haze/100.0;
@@ -27,8 +30,33 @@ namespace Aurelia {
             public int Color, Layer;
         }
 
+        // Share generated pixels during initial GPU uploads only. Each display keeps
+        // its own Direct2D textures and the last upload releases the staging arrays.
+        sealed class Upload {
+            public int[] Pixels;
+            public int Width,Height,Remaining;
+        }
+        Upload[] uploads;
+        readonly int views;
+        public int[] Texture(int id,out int w,out int h) {
+            if(uploads==null) return Generate(id,out w,out h);
+            var item=uploads[id];
+            if(item==null) {
+                item=new Upload {Remaining=views};
+                item.Pixels=Generate(id,out item.Width,out item.Height);
+                uploads[id]=item;
+            }
+            w=item.Width;
+            h=item.Height;
+            if(--item.Remaining==0) {
+                uploads[id]=null;
+                if(id==uploads.Length-1) uploads=null;
+            }
+            return item.Pixels;
+        }
+
         // Filterable, premultiplied BGRA textures. The low alpha gives the glow an additive component.
-        public int[] Texture(int id, out int w, out int h) {
+        int[] Generate(int id, out int w, out int h) {
             if(id==0 && black && brightness==0) {w=h=1; return new[]{Color.Black.ToArgb()};}
             if(id==0) {w=448; h=252; return Haze(w,h);}
             int style=(id-1)/Colors;
@@ -99,8 +127,10 @@ namespace Aurelia {
         }
 
         public Sky(int index,Rectangle desktop=default(Rectangle),Size largest=default(Size),
-                   System.Collections.Generic.IEnumerable<Rectangle> areas=null) {
+                   System.Collections.Generic.IEnumerable<Rectangle> areas=null,int views=1) {
             Desktop=desktop;
+            this.views=views;
+            if(views>1) uploads=new Upload[1+Shapes*Colors];
             double density=1;
             if(!desktop.IsEmpty) {
                 double across=desktop.Width/(double)largest.Width;
@@ -123,6 +153,8 @@ namespace Aurelia {
             int batch=bokeh?355:1540;
             dust=new Mote[(int)Math.Round(batch*density)];
             lights=new PointLight[dust.Length];
+            current=new PointLight[dust.Length];
+            next=new PointLight[dust.Length];
             for(int i=0;i<dust.Length;i++) {
                 Mote a=new Mote();
                 a.X=Rand(); a.Y=Normal();
@@ -159,6 +191,29 @@ namespace Aurelia {
         void Prepare(double seconds) {
             if(seconds==preparedAt) return;
             preparedAt=seconds;
+            // The drift is slow. Share two nearby motion samples across all displays
+            // and interpolate at the actual presentation time, including after a stall.
+            double position=seconds*SamplesPerSecond;
+            long tick=(long)Math.Floor(position);
+            if(tick!=sample) {
+                if(tick==sample+1) {
+                    var temp=current;
+                    current=next;
+                    next=temp;
+                } else Sample(current,tick/(double)SamplesPerSecond);
+                Sample(next,(tick+1)/(double)SamplesPerSecond);
+                sample=tick;
+            }
+            double f=position-tick;
+            for(int i=0;i<lights.Length;i++) {
+                var a=current[i]; var b=next[i];
+                double dx=b.X-a.X,dy=b.Y-a.Y;
+                // Wrapped motes teleport between off-screen margins, never across the picture.
+                if(dx<-.5 || dy<-.5) {lights[i]=a;continue;}
+                lights[i]=new PointLight {X=a.X+dx*f,Y=a.Y+dy*f,Lum=a.Lum+(b.Lum-a.Lum)*f};
+            }
+        }
+        void Sample(PointLight[] result,double seconds) {
             double t=seconds+offset;
             for(int i=0;i<dust.Length;i++) {
                 Mote a=dust[i];
@@ -184,7 +239,7 @@ namespace Aurelia {
                 double shine=eighth*eighth*square;
                 if(a.Layer<4) lum*=1.05+1.31*shine;
                 if(a.Layer==5) lum=a.Glow*(.70+.25*Math.Sin(a.Phase+t*.16));
-                lights[i]=new PointLight { X=vertical?y:x, Y=vertical?x:y, Lum=lum };
+                result[i]=new PointLight { X=vertical?y:x, Y=vertical?x:y, Lum=lum };
             }
         }
 

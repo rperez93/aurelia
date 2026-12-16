@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <title>Aurelia</title>
+  <defs>
+    <radialGradient id="night" cx=".73" cy=".28" r=".79">
+      <stop stop-color="#244b79"/>
+      <stop offset=".56" stop-color="#10223f"/>
+      <stop offset="1" stop-color="#050c1f"/>
+    </radialGradient>
+    <linearGradient id="gold" x2=".17" y2="1">
+      <stop stop-color="#fffbe3"/>
+      <stop offset=".46" stop-color="#ffdb97"/>
+      <stop offset="1" stop-color="#e59344"/>
+    </linearGradient>
+    <linearGradient id="trail" x1="0" x2="1" y1=".6" y2=".4">
+      <stop stop-color="#559fef" stop-opacity=".1"/>
+      <stop offset=".5" stop-color="#95defe"/>
+      <stop offset="1" stop-color="#fffce0"/>
+    </linearGradient>
+    <radialGradient id="glow">
+      <stop stop-color="#fff8dc" stop-opacity=".9"/>
+      <stop offset=".35" stop-color="#94deff" stop-opacity=".38"/>
+      <stop offset="1" stop-color="#8acaff" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect x="4" y="4" width="248" height="248" rx="59" fill="url(#night)" stroke="#395378" stroke-width="3"/>
+  <path fill="url(#gold)" d="M40 203 112 49Q121 32 130 49L159 112 136 124 119 86 66 203Z"/>
+  <path fill="url(#gold)" d="M154 164 177 151 202 203H171Z"/>
+  <path fill="url(#trail)" d="M24 189Q117 164 196 97 146 167 24 189Z"/>
+  <circle cx="191" cy="95" r="53" fill="url(#glow)"/>
+  <path fill="#ffffed" d="M191 56C195 87 198 91 225 95 198 99 195 103 191 134 187 103 184 99 157 95 184 91 187 87 191 56Z"/>
+  <circle cx="57" cy="87" r="6" fill="#ffc878"/>
+  <circle cx="74" cy="61" r="3" fill="#fff9d2"/>
+  <circle cx="41" cy="117" r="3" fill="#b4e2ff"/>
+  <circle cx="209" cy="141" r="4" fill="#aadfff"/>
+  <circle cx="121" cy="191" r="5" fill="#8dd6ff"/>
+</svg>
