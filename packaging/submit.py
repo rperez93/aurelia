@@ -1,4 +1,5 @@
 """Submit just one validated Aurelia manifest directory. No local Git checkout of winget-pkgs."""
+import base64
 import json
 import os
 from pathlib import Path
@@ -16,8 +17,11 @@ PACKAGE = OWNER + ".Aurelia"
 
 
 def api(path, payload=None, missing=False):
-    headers = {"Authorization": "Bearer " + os.environ["WINGET_TOKEN"],
-               "Accept": "application/vnd.github+json", "User-Agent": "Aurelia-WinGet"}
+    headers = {"Accept": "application/vnd.github+json", "User-Agent": "Aurelia-WinGet"}
+    if os.getenv("WINGET_TOKEN"):
+        headers["Authorization"] = "Bearer " + os.environ["WINGET_TOKEN"]
+    elif payload is not None or path == "user":
+        raise SystemExit("Set the WINGET_TOKEN Actions secret and rerun this job to submit a new PR.")
     data = None if payload is None else json.dumps(payload).encode()
     try:
         with urlopen(Request("https://api.github.com/" + path, data, headers), timeout=45) as response:
@@ -48,14 +52,32 @@ def submit(tag, root, request=api):
     branch = f"aurelia-{version}"
     upstream = "repos/" + UPSTREAM
     fork = "repos/" + FORK
-    if request("user")["login"].lower() != OWNER:
-        raise RuntimeError("Use the rperez93 publishing account")
-    if request(f"{upstream}/contents/{folder}", missing=True) is not None:
+    # A maintainer may have submitted manually while the publishing credential was absent.
+    # Verify the release identity before treating a public submission as a successful retry.
+    name = f"{folder}/{PACKAGE}.installer.yaml"
+
+    def verify_asset(item):
+        remote = base64.b64decode(item["content"]).decode("utf-8-sig")
+        for key in ("PackageIdentifier", "PackageVersion", "InstallerUrl", "InstallerSha256"):
+            field = rf"(?m)^[ \t]*{key}:[ \t]*(\S+)"
+            expected = re.findall(field, files[name])
+            if len(expected) != 1 or re.findall(field, remote) != expected:
+                raise RuntimeError(f"WinGet submission has a different {key}")
+
+    published = request(f"{upstream}/contents/{name}", missing=True)
+    if published is not None:
+        verify_asset(published)
         return "Already published"
     query = urlencode(dict(state="open", head=OWNER + ":" + branch))
     existing = request(f"{upstream}/pulls?{query}")
     if existing:
-        return existing[0]["html_url"]
+        pr = existing[0]
+        if pr["head"]["repo"]["full_name"] != FORK:
+            raise RuntimeError("Unexpected pull request source")
+        verify_asset(request(f"{fork}/contents/{name}?ref={pr['head']['sha']}"))
+        return pr["html_url"]
+    if request("user")["login"].lower() != OWNER:
+        raise RuntimeError("Use the rperez93 publishing account")
     info = request(fork, missing=True)
     if info is None:
         request(upstream + "/forks", {"default_branch_only": True})
@@ -80,7 +102,6 @@ def submit(tag, root, request=api):
         diff = request(f"{upstream}/compare/{base}...{OWNER}:{branch}")
         if {f["filename"] for f in diff["files"]} != set(files):
             raise RuntimeError("Unexpected existing branch changes")
-        import base64
         for name, body in files.items():
             content = request(f"{fork}/contents/{name}?ref={branch}")["content"]
             if base64.b64decode(content).decode() != body:
@@ -96,6 +117,4 @@ if __name__ == "__main__":
         version, folder, files = read_manifests(os.environ["TAG"], Path("validated"))
         print(f"Verified {len(files)} files for {folder}")
         sys.exit(0)
-    if not os.getenv("WINGET_TOKEN"):
-        raise SystemExit("Set the WINGET_TOKEN Actions secret and rerun this job.")
     print(submit(os.environ["TAG"], Path("validated")))

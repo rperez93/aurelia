@@ -28,13 +28,13 @@ $path = Join-Path $Output "manifests/r/rperez93/Aurelia/$version"
 $null = New-Item -ItemType Directory -Force -Path $path
 function Write-Manifest([string]$Type, [string]$Suffix, [string]$Body) {
     $yaml = @"
-# yaml-language-server: `$schema=https://aka.ms/winget-manifest.$Type.1.10.0.schema.json
+# yaml-language-server: `$schema=https://aka.ms/winget-manifest.$Type.1.28.0.schema.json
 
 PackageIdentifier: $id
 PackageVersion: $version
 $Body
 ManifestType: $Type
-ManifestVersion: 1.10.0
+ManifestVersion: 1.28.0
 "@
     [IO.File]::WriteAllText((Join-Path (Resolve-Path $path).Path "$id$Suffix.yaml"), $yaml.TrimEnd()+"`n", [Text.UTF8Encoding]::new($false))
 }
