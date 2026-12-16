@@ -7,7 +7,7 @@ using System.Windows.Forms;
 using Microsoft.Win32;
 
 namespace Aurelia {
-    // Shared by direct setup and WinGet. Only the explicit Enable action changes the saver.
+    // Shared by direct setup and WinGet. Silent setup preserves the current saver.
     static class Package {
         const string Key=@"Software\Microsoft\Windows\CurrentVersion\Uninstall\rperez93.Aurelia";
         const string Desktop=@"Control Panel\Desktop";
