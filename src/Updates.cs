@@ -152,8 +152,8 @@ namespace Aurelia {
                     ForeColor=Color.White,BackColor=Color.FromArgb(19,26,42)};
                 var actions=new FlowLayoutPanel {Dock=DockStyle.Bottom,Height=px(64),Padding=new Padding(px(8)),
                     FlowDirection=FlowDirection.RightToLeft};
-                var cancel=new Button {Text="Later",DialogResult=DialogResult.Cancel,Width=px(95),Height=px(36),FlatStyle=FlatStyle.Flat};
-                var download=new Button {Text=Available?"Download setup":"No verified setup",Enabled=Available,
+                var cancel=new AureliaButton {Text="Later",DialogResult=DialogResult.Cancel,Width=px(95),Height=px(36),FlatStyle=FlatStyle.Flat};
+                var download=new AureliaButton(true) {Text=Available?"Download setup":"No verified setup",Enabled=Available,
                     DialogResult=DialogResult.OK,Width=px(178),Height=px(36),FlatStyle=FlatStyle.Flat,
                     BackColor=title.ForeColor,ForeColor=dialog.BackColor};
                 actions.Controls.Add(download);
